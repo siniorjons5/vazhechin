@@ -29,34 +29,34 @@ interface VocabularyDao {
     @Query("SELECT COUNT(*) FROM vocabulary_lifecycle WHERE status = :status")
     suspend fun countByStatus(status: VocabularyStatus): Int
 
-    @Query("UPDATE vocabulary_lifecycle SET status = :status, activeLevelId = :activeLevelId, updatedAt = :updatedAt WHERE normalizedWord = :word")
+    @Query("UPDATE vocabulary_lifecycle SET status = :status, activeStageId = :activeStageId, activeLevelId = :activeStageId, updatedAt = :updatedAt WHERE normalizedWord = :word")
     suspend fun updateWordStatus(
         word: String,
         status: VocabularyStatus,
-        activeLevelId: Long?,
+        activeStageId: Long?,
         updatedAt: Long = System.currentTimeMillis()
     )
 
-    @Query("UPDATE vocabulary_lifecycle SET status = :status, activeLevelId = :activeLevelId, updatedAt = :updatedAt WHERE normalizedWord IN (:words)")
+    @Query("UPDATE vocabulary_lifecycle SET status = :status, activeStageId = :activeStageId, activeLevelId = :activeStageId, updatedAt = :updatedAt WHERE normalizedWord IN (:words)")
     suspend fun updateWordsStatus(
         words: List<String>,
         status: VocabularyStatus,
-        activeLevelId: Long?,
+        activeStageId: Long?,
         updatedAt: Long = System.currentTimeMillis()
     )
 
-    @Query("UPDATE vocabulary_lifecycle SET status = 'AVAILABLE', activeLevelId = NULL, updatedAt = :updatedAt WHERE activeLevelId = :levelId AND status = 'ACTIVE'")
-    suspend fun returnActiveWordsToAvailable(levelId: Long, updatedAt: Long = System.currentTimeMillis()): Int
+    @Query("UPDATE vocabulary_lifecycle SET status = 'AVAILABLE', activeStageId = NULL, activeLevelId = NULL, updatedAt = :updatedAt WHERE (activeStageId = :stageId OR activeLevelId = :stageId) AND status = 'ACTIVE'")
+    suspend fun returnActiveWordsToAvailable(stageId: Long, updatedAt: Long = System.currentTimeMillis()): Int
 
-    @Query("UPDATE vocabulary_lifecycle SET status = 'DISCOVERED', activeLevelId = NULL, discoveredAtTimestamp = :timestamp, updatedAt = :timestamp WHERE normalizedWord IN (:words)")
+    @Query("UPDATE vocabulary_lifecycle SET status = 'DISCOVERED', activeStageId = NULL, activeLevelId = NULL, discoveredAtTimestamp = :timestamp, updatedAt = :timestamp WHERE normalizedWord IN (:words)")
     suspend fun markWordsDiscovered(words: List<String>, timestamp: Long = System.currentTimeMillis()): Int
 
     @Transaction
-    suspend fun transitionWordsToActive(levelId: Long, words: List<String>) {
+    suspend fun transitionWordsToActive(stageId: Long, words: List<String>) {
         updateWordsStatus(
             words = words,
             status = VocabularyStatus.ACTIVE,
-            activeLevelId = levelId,
+            activeStageId = stageId,
             updatedAt = System.currentTimeMillis()
         )
     }

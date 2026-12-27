@@ -26,12 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -39,7 +40,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -50,8 +50,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -62,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.wordchin.domain.model.WordRole
 import com.example.wordchin.presentation.FeedbackBanner
 import com.example.wordchin.presentation.GameUiEvent
 import com.example.wordchin.presentation.GameViewModel
@@ -70,14 +69,7 @@ import com.example.wordchin.presentation.ui.components.LetterTile
 import com.example.wordchin.presentation.ui.components.SelectedWordBar
 
 /**
- * Primary game screen for Wordchin (واژه‌چین) Phase 1.
- *
- * Implements:
- * - Persian Right-To-Left (RTL) layout direction.
- * - Asynchronous level loading state with progress indicator.
- * - Active words completion ratio tracker (70% active quota).
- * - Level completion victory state and transition to next level.
- * - Score accumulation and persistence.
+ * Wordchin Game Screen for Infinite Stages Architecture.
  */
 @Composable
 fun WordchinGameScreen(
@@ -100,8 +92,8 @@ fun WordchinGameScreen(
                     .navigationBarsPadding(),
                 contentAlignment = Alignment.TopCenter
             ) {
-                if (uiState.isLoadingLevel) {
-                    LoadingLevelView(message = uiState.loadingMessage)
+                if (uiState.isLoadingStage) {
+                    LoadingStageView(message = uiState.loadingMessage)
                 } else {
                     Column(
                         modifier = Modifier
@@ -112,19 +104,21 @@ fun WordchinGameScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        // Top Header (Title, Level Number, Score)
-                        HeaderSection(
-                            levelNumber = uiState.currentLevelNumber,
+                        // Top Header (Stage Number, Score/Coins)
+                        StageHeaderSection(
+                            stageNumber = uiState.currentStageNumber,
+                            baseReward = uiState.stageBaseReward,
                             totalScore = uiState.totalScore,
                             onNewRound = { viewModel.onEvent(GameUiEvent.NewRoundTapped) }
                         )
 
-                        // Level Objective Progress Bar
-                        LevelObjectiveCard(
-                            discoveredCount = uiState.discoveredActiveWordsCount,
-                            activeQuota = uiState.activeWordsCount,
-                            isLevelCompleted = uiState.isLevelCompleted,
-                            onNextLevel = { viewModel.onEvent(GameUiEvent.NextLevelTapped) }
+                        // Stage Objective Target Card (Special & Bonus Words)
+                        StageTargetObjectiveCard(
+                            specialWordFound = uiState.specialWordFound,
+                            specialWordLength = uiState.specialWordLength,
+                            bonusWordFound = uiState.bonusWordFound,
+                            isStageCompleted = uiState.isStageCompleted,
+                            onNextStage = { viewModel.onEvent(GameUiEvent.NextStageTapped) }
                         )
 
                         // Feedback Banner
@@ -141,7 +135,7 @@ fun WordchinGameScreen(
                             }
                         }
 
-                        // Selected Word Assembly Bar
+                        // Selected Word Bar
                         SelectedWordBar(
                             selectedWord = uiState.selectedWord,
                             selectedLetters = uiState.selectedLetters,
@@ -154,7 +148,7 @@ fun WordchinGameScreen(
                             }
                         )
 
-                        // Persian Letter Tiles
+                        // Letters Pool
                         LettersSection(
                             letters = uiState.availableLetters,
                             onLetterClick = { letterId ->
@@ -162,11 +156,11 @@ fun WordchinGameScreen(
                             }
                         )
 
-                        // Action Buttons (Confirm / Clear)
+                        // Action Buttons
                         ActionButtonsSection(
                             canSubmit = uiState.canSubmit,
                             canClear = uiState.canClear,
-                            isLevelCompleted = uiState.isLevelCompleted,
+                            isStageCompleted = uiState.isStageCompleted,
                             onSubmit = { viewModel.onEvent(GameUiEvent.SubmitTapped) },
                             onClear = { viewModel.onEvent(GameUiEvent.ClearTapped) }
                         )
@@ -185,7 +179,7 @@ fun WordchinGameScreen(
 }
 
 @Composable
-private fun LoadingLevelView(message: String) {
+private fun LoadingStageView(message: String) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -218,21 +212,16 @@ private fun LoadingLevelView(message: String) {
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
-                Text(
-                    text = "واژه‌چین در حال تحلیل ترکیبات زبانی است...",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    textAlign = TextAlign.Center
-                )
             }
         }
     }
 }
 
 @Composable
-private fun HeaderSection(
-    levelNumber: Int,
-    totalScore: Int,
+private fun StageHeaderSection(
+    stageNumber: Long,
+    baseReward: Long,
+    totalScore: Long,
     onNewRound: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -249,13 +238,23 @@ private fun HeaderSection(
                 ),
                 color = MaterialTheme.colorScheme.primary
             )
-            Text(
-                text = "مرحله $levelNumber",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = MaterialTheme.colorScheme.secondary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "مرحله $stageNumber",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.secondary
+                )
+                Text(
+                    text = "(پاداش پایه: $baseReward سکه)",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                )
+            }
         }
 
         Row(
@@ -291,13 +290,13 @@ private fun HeaderSection(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Stars,
+                        imageVector = Icons.Default.MonetizationOn,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "${stringResource(R.string.score_label)}: $totalScore",
+                        text = "$totalScore سکه",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold
                         ),
@@ -310,18 +309,19 @@ private fun HeaderSection(
 }
 
 @Composable
-private fun LevelObjectiveCard(
-    discoveredCount: Int,
-    activeQuota: Int,
-    isLevelCompleted: Boolean,
-    onNextLevel: () -> Unit,
+private fun StageTargetObjectiveCard(
+    specialWordFound: Boolean,
+    specialWordLength: Int,
+    bonusWordFound: Boolean,
+    isStageCompleted: Boolean,
+    onNextStage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (isLevelCompleted) {
+            containerColor = if (isStageCompleted) {
                 MaterialTheme.colorScheme.secondaryContainer
             } else {
                 MaterialTheme.colorScheme.surface
@@ -335,50 +335,89 @@ private fun LevelObjectiveCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Special Word Target Row
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = if (isLevelCompleted) "مرحله با موفقیت کامل شد!" else "هدف مرحله (سهمیه واژه‌های فعال):",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = if (isLevelCompleted) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = null,
+                        tint = if (specialWordFound) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "کلمه ویژه (عامل صعود):",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (specialWordFound) {
+                                "کشف شد! مرحله با موفقیت تکمیل گردید."
+                            } else {
+                                "یک کلمه $specialWordLength حرفی هدف اصلی این مرحله است."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                        )
                     }
-                )
+                }
 
-                Text(
-                    text = "$discoveredCount از $activeQuota واژه",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MaterialTheme.colorScheme.primary
-                )
+                if (specialWordFound) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
 
-            val progress = if (activeQuota > 0) {
-                (discoveredCount.toFloat() / activeQuota.toFloat()).coerceIn(0f, 1f)
-            } else 0f
+            // Bonus Word Row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.CardGiftcard,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = if (bonusWordFound) "کلمه بونوس کشف شد! (پاداش مضاعف)" else "کلمه بونوس در این مرحله پنهان است.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                    )
+                }
 
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.primaryContainer,
-                strokeCap = StrokeCap.Round
-            )
+                if (bonusWordFound) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
 
-            if (isLevelCompleted) {
+            if (isStageCompleted) {
+                Spacer(modifier = Modifier.height(4.dp))
                 Button(
-                    onClick = onNextLevel,
+                    onClick = onNextStage,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
@@ -388,7 +427,7 @@ private fun LevelObjectiveCard(
                     )
                 ) {
                     Text(
-                        text = "رفتن به مرحله بعدی",
+                        text = "صعود به مرحله بعد",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold
                         )
@@ -516,7 +555,7 @@ private fun LettersSection(
 private fun ActionButtonsSection(
     canSubmit: Boolean,
     canClear: Boolean,
-    isLevelCompleted: Boolean,
+    isStageCompleted: Boolean,
     onSubmit: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier
@@ -528,7 +567,7 @@ private fun ActionButtonsSection(
     ) {
         Button(
             onClick = onSubmit,
-            enabled = canSubmit && !isLevelCompleted,
+            enabled = canSubmit && !isStageCompleted,
             modifier = Modifier
                 .testTag("confirm_button")
                 .weight(1.5f)
@@ -555,7 +594,7 @@ private fun ActionButtonsSection(
 
         OutlinedButton(
             onClick = onClear,
-            enabled = canClear && !isLevelCompleted,
+            enabled = canClear && !isStageCompleted,
             modifier = Modifier
                 .testTag("clear_button")
                 .weight(1f)

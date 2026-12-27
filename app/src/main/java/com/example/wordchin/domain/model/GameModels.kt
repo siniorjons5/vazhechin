@@ -7,9 +7,13 @@ package com.example.wordchin.domain.model
 
 data class FoundWord(
     val word: String,
-    val score: Int,
-    val timestamp: Long = System.currentTimeMillis()
-)
+    val score: Long,
+    val timestamp: Long = System.currentTimeMillis(),
+    val role: WordRole = WordRole.REGULAR
+) {
+    constructor(word: String, score: Int, timestamp: Long = System.currentTimeMillis()) :
+        this(word, score.toLong(), timestamp, WordRole.REGULAR)
+}
 
 enum class WordRejectionReason {
     NOT_IN_DICTIONARY,

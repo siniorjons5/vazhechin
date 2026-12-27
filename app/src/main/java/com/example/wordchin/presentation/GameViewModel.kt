@@ -5,22 +5,25 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.wordchin.data.db.WordchinDatabase
+import com.example.wordchin.data.db.entity.StageEntity
+import com.example.wordchin.data.db.entity.StageWordEntity
 import com.example.wordchin.data.dictionary.MasterPersianDictionary
 import com.example.wordchin.data.lifecycle.VocabularyLifecycleManager
 import com.example.wordchin.data.repository.InMemorySentenceRepository
-import com.example.wordchin.data.repository.LevelRepository
-import com.example.wordchin.data.repository.RoomLevelRepository
+import com.example.wordchin.data.repository.RoomStageRepository
+import com.example.wordchin.data.repository.StageRepository
 import com.example.wordchin.domain.engine.LetterEngine
 import com.example.wordchin.domain.engine.LetterGenerator
-import com.example.wordchin.domain.engine.LevelCompletionManager
-import com.example.wordchin.domain.engine.LevelDifficultyPolicy
-import com.example.wordchin.domain.engine.LevelGenerationEngine
-import com.example.wordchin.domain.engine.ScoreEngine
-import com.example.wordchin.domain.engine.StandardLevelDifficultyPolicy
+import com.example.wordchin.domain.engine.StageCompletionManager
+import com.example.wordchin.domain.engine.StageGenerationEngine
+import com.example.wordchin.domain.engine.StageRewardPolicy
+import com.example.wordchin.domain.engine.StandardStageRewardPolicy
 import com.example.wordchin.domain.engine.WordDiscoveryEngine
-import com.example.wordchin.domain.engine.WordDiscoveryInLevelResult
+import com.example.wordchin.domain.engine.WordDiscoveryInStageResult
 import com.example.wordchin.domain.model.FoundWord
-import com.example.wordchin.domain.model.LevelGenerationResult
+import com.example.wordchin.domain.model.LetterItem
+import com.example.wordchin.domain.model.StageGenerationResult
+import com.example.wordchin.domain.model.WordRole
 import com.example.wordchin.domain.repository.PersianDictionaryRepository
 import com.example.wordchin.domain.repository.SentenceRepository
 import kotlinx.coroutines.Dispatchers
@@ -32,34 +35,33 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * GameViewModel integrating Master Persian Dictionary, LevelGenerationEngine,
- * Room vocabulary lifecycle, and reactive UI state.
+ * GameViewModel managing infinite stage progression, word discovery,
+ * dynamic rewards based on stage number, and Room persistence.
  */
 class GameViewModel(
     application: Application? = null,
     val masterDictionary: PersianDictionaryRepository = MasterPersianDictionary(),
     customLifecycleManager: VocabularyLifecycleManager? = null,
-    customLevelRepository: LevelRepository? = null,
-    customLevelEngine: LevelGenerationEngine? = null,
-    customCompletionManager: LevelCompletionManager? = null
+    customStageRepository: StageRepository? = null,
+    customStageEngine: StageGenerationEngine? = null,
+    customCompletionManager: StageCompletionManager? = null,
+    val rewardPolicy: StageRewardPolicy = StandardStageRewardPolicy()
 ) : ViewModel() {
 
     private val letterEngine = LetterEngine()
-    private val scoreEngine = ScoreEngine()
 
     private val lifecycleManager: VocabularyLifecycleManager
-    private val levelRepository: LevelRepository
+    private val stageRepository: StageRepository
     private val letterGenerator = LetterGenerator()
     private val wordDiscoveryEngine = WordDiscoveryEngine(masterDictionary)
-    private val difficultyPolicy: LevelDifficultyPolicy = StandardLevelDifficultyPolicy()
-    private val levelGenerationEngine: LevelGenerationEngine
-    private val levelCompletionManager: LevelCompletionManager
+    private val stageGenerationEngine: StageGenerationEngine
+    private val stageCompletionManager: StageCompletionManager
     val sentenceRepository: SentenceRepository = InMemorySentenceRepository(masterDictionary)
 
-    private val _uiState = MutableStateFlow(GameUiState(isLoadingLevel = true))
+    private val _uiState = MutableStateFlow(GameUiState(isLoadingStage = true))
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
-    private var currentLevelId: Long = 0L
+    private var currentStageId: Long = 0L
 
     init {
         val database = application?.let { WordchinDatabase.getInstance(it) }
@@ -67,43 +69,41 @@ class GameViewModel(
         lifecycleManager = customLifecycleManager ?: if (database != null) {
             VocabularyLifecycleManager(database.vocabularyDao())
         } else {
-            // In-memory fallback if no DB provided
             VocabularyLifecycleManager(InMemoryVocabularyDaoFallback())
         }
 
-        levelRepository = customLevelRepository ?: if (database != null) {
-            RoomLevelRepository(database.levelDao())
+        stageRepository = customStageRepository ?: if (database != null) {
+            RoomStageRepository(database.stageDao())
         } else {
-            InMemoryLevelRepositoryFallback()
+            InMemoryStageRepositoryFallback()
         }
 
-        levelGenerationEngine = customLevelEngine ?: LevelGenerationEngine(
-            letterGenerator = letterGenerator,
+        stageGenerationEngine = customStageEngine ?: StageGenerationEngine(
+            masterDictionary = masterDictionary,
             discoveryEngine = wordDiscoveryEngine,
             lifecycleManager = lifecycleManager,
-            levelRepository = levelRepository,
-            difficultyPolicy = difficultyPolicy
+            stageRepository = stageRepository,
+            letterGenerator = letterGenerator
         )
 
-        levelCompletionManager = customCompletionManager ?: LevelCompletionManager(
-            levelRepository = levelRepository,
+        stageCompletionManager = customCompletionManager ?: StageCompletionManager(
+            stageRepository = stageRepository,
             lifecycleManager = lifecycleManager,
-            scoreEngine = scoreEngine
+            rewardPolicy = rewardPolicy
         )
 
-        // Seed master dictionary and start level loading asynchronously
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 lifecycleManager.registerVocabulary(masterDictionary.getAllWords())
             }
-            loadOrGenerateLevel(1)
+            resumeOrGenerateStage()
         }
     }
 
     fun onEvent(event: GameUiEvent) {
         when (event) {
             is GameUiEvent.LetterTapped -> {
-                if (_uiState.value.isLevelCompleted) return
+                if (_uiState.value.isStageCompleted) return
                 letterEngine.selectLetter(event.letterId)
                 syncLetterState()
             }
@@ -125,25 +125,92 @@ class GameViewModel(
             is GameUiEvent.DismissFeedbackTapped -> {
                 _uiState.update { it.copy(feedback = null) }
             }
-            is GameUiEvent.NewRoundTapped, is GameUiEvent.RetryLevelTapped -> {
-                val currentLevel = _uiState.value.currentLevelNumber
-                loadOrGenerateLevel(currentLevel)
+            is GameUiEvent.NewRoundTapped, is GameUiEvent.RetryStageTapped, is GameUiEvent.RetryLevelTapped -> {
+                val currentStage = _uiState.value.currentStageNumber
+                loadOrGenerateStage(currentStage)
             }
-            is GameUiEvent.NextLevelTapped -> {
-                val nextLevel = _uiState.value.currentLevelNumber + 1
-                loadOrGenerateLevel(nextLevel)
+            is GameUiEvent.NextStageTapped, is GameUiEvent.NextLevelTapped -> {
+                val nextStage = _uiState.value.currentStageNumber + 1L
+                loadOrGenerateStage(nextStage)
             }
         }
     }
 
-    private fun loadOrGenerateLevel(levelNumber: Int) {
+    /**
+     * Resumes the ongoing uncompleted stage if one exists;
+     * otherwise, generates the next continuous stage.
+     */
+    private suspend fun resumeOrGenerateStage() {
+        val uncompleted = withContext(Dispatchers.IO) {
+            stageRepository.getLatestUncompletedStage()
+        }
+
+        if (uncompleted != null) {
+            resumeExistingStage(uncompleted)
+        } else {
+            val highestStage = withContext(Dispatchers.IO) {
+                stageRepository.getHighestStageNumber()
+            }
+            val nextStageNumber = if (highestStage <= 0L) 1L else highestStage + 1L
+            loadOrGenerateStage(nextStageNumber)
+        }
+    }
+
+    private suspend fun resumeExistingStage(stage: StageEntity) {
+        currentStageId = stage.id
+        val letterItems = LetterItem.fromString(stage.lettersRaw)
+        letterEngine.setPool(letterItems)
+
+        val stageWords = withContext(Dispatchers.IO) {
+            stageRepository.getStageWords(stage.id)
+        }
+        val discoveredStageWords = stageWords.filter { it.isDiscovered }.map {
+            FoundWord(
+                word = it.normalizedWord,
+                score = it.rewardAwarded,
+                role = it.wordRole
+            )
+        }
+
+        val totalScore = withContext(Dispatchers.IO) {
+            stageRepository.getTotalScore()
+        }
+
+        val specialDiscovered = stageWords.any { it.wordRole == WordRole.SPECIAL && it.isDiscovered }
+        val bonusDiscovered = stageWords.any { it.wordRole == WordRole.BONUS && it.isDiscovered }
+
+        _uiState.update {
+            it.copy(
+                isLoadingStage = false,
+                currentStageNumber = stage.stageNumber,
+                stageBaseReward = rewardPolicy.calculateBaseReward(stage.stageNumber),
+                specialWordFound = specialDiscovered,
+                specialWordLength = stage.specialWord.length,
+                bonusWordFound = bonusDiscovered,
+                isStageCompleted = stage.isCompleted,
+                totalScore = totalScore,
+                foundWords = discoveredStageWords,
+                availableLetters = letterEngine.getAvailableLetters().map { letter ->
+                    UiLetter(
+                        id = letter.id,
+                        char = letter.char,
+                        displayString = letter.displayString,
+                        isSelected = false
+                    )
+                },
+                feedback = null
+            )
+        }
+    }
+
+    private fun loadOrGenerateStage(stageNumber: Long) {
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
-                    isLoadingLevel = true,
-                    loadingMessage = "در حال پردازش واژه‌نامه و ساخت مرحله $levelNumber...",
+                    isLoadingStage = true,
+                    loadingMessage = "در حال ساخت مرحله $stageNumber...",
                     generationError = null,
-                    isLevelCompleted = false,
+                    isStageCompleted = false,
                     selectedLetters = emptyList(),
                     selectedWord = "",
                     canSubmit = false,
@@ -152,27 +219,29 @@ class GameViewModel(
                 )
             }
 
-            // Asynchronous level generation off the Main Thread
             val result = withContext(Dispatchers.Default) {
-                levelGenerationEngine.generateLevel(levelNumber)
+                stageGenerationEngine.generateStage(stageNumber)
             }
 
             when (result) {
-                is LevelGenerationResult.Success -> {
-                    currentLevelId = result.levelId
+                is StageGenerationResult.Success -> {
+                    currentStageId = result.stageId
                     letterEngine.setPool(result.letters)
 
                     val cumulativeScore = withContext(Dispatchers.IO) {
-                        levelRepository.getTotalScore()
+                        stageRepository.getTotalScore()
                     }
 
                     _uiState.update {
                         it.copy(
-                            isLoadingLevel = false,
-                            currentLevelNumber = result.levelNumber,
-                            activeWordsCount = result.activeQuotaCount,
-                            discoveredActiveWordsCount = 0,
-                            isLevelCompleted = false,
+                            isLoadingStage = false,
+                            currentStageNumber = result.stageNumber,
+                            stageBaseReward = rewardPolicy.calculateBaseReward(result.stageNumber),
+                            specialWordFound = false,
+                            specialWordLength = result.specialWord.length,
+                            bonusWordFound = false,
+                            isStageCompleted = false,
+                            isVocabularyExhausted = false,
                             totalScore = cumulativeScore,
                             foundWords = emptyList(),
                             availableLetters = letterEngine.getAvailableLetters().map { letter ->
@@ -187,10 +256,24 @@ class GameViewModel(
                         )
                     }
                 }
-                is LevelGenerationResult.Failure -> {
+
+                is StageGenerationResult.VocabularyExhausted -> {
                     _uiState.update {
                         it.copy(
-                            isLoadingLevel = false,
+                            isLoadingStage = false,
+                            isVocabularyExhausted = true,
+                            isGameOver = true,
+                            feedback = FeedbackBanner.Info(
+                                "بانک واژگان به پایان رسید! شما تمامی واژگان قابل ساخت را کشف کرده‌اید."
+                            )
+                        )
+                    }
+                }
+
+                is StageGenerationResult.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            isLoadingStage = false,
                             generationError = result.diagnosticInfo,
                             feedback = FeedbackBanner.Error(result.diagnosticInfo)
                         )
@@ -206,57 +289,74 @@ class GameViewModel(
 
         viewModelScope.launch {
             val result = withContext(Dispatchers.Default) {
-                levelCompletionManager.processWordDiscovery(currentLevelId, word)
+                stageCompletionManager.processWordDiscovery(currentStageId, word)
             }
 
             when (result) {
-                is WordDiscoveryInLevelResult.ActiveWordFound -> {
+                is WordDiscoveryInStageResult.WordDiscovered -> {
                     letterEngine.clearSelection()
                     syncLetterState()
 
-                    val newFound = FoundWord(word = result.word, score = result.pointsAwarded)
-                    val newDiscoveredCount = _uiState.value.discoveredActiveWordsCount + 1
-                    val newScore = _uiState.value.totalScore + result.pointsAwarded
+                    val newFound = FoundWord(
+                        word = result.word,
+                        score = result.rewardAwarded,
+                        role = result.role
+                    )
+                    val newScore = _uiState.value.totalScore + result.rewardAwarded
 
-                    val feedbackMessage = if (result.isLevelCompleted) {
-                        "آفرین! تمام واژه‌های مرحله ${_uiState.value.currentLevelNumber} با موفقیت کشف شدند! (+${result.pointsAwarded} امتیاز)"
-                    } else {
-                        "واژه «${result.word}» کشف شد! (+${result.pointsAwarded} امتیاز) — ${result.remainingActiveCount} واژه دیگر باقیست"
+                    val feedbackBanner = when (result.role) {
+                        WordRole.SPECIAL -> {
+                            FeedbackBanner.Success(
+                                "آفرین! کلمه ویژه «${result.word}» کشف شد! (+${result.rewardAwarded} سکه) — مرحله تکمیل شد!",
+                                result.rewardAwarded
+                            )
+                        }
+                        WordRole.BONUS -> {
+                            FeedbackBanner.Success(
+                                "فوق‌العاده! کلمه بونوس «${result.word}» کشف شد! (+${result.rewardAwarded} سکه)",
+                                result.rewardAwarded
+                            )
+                        }
+                        WordRole.REGULAR -> {
+                            FeedbackBanner.Success(
+                                "کلمه «${result.word}» ثبت شد (+${result.rewardAwarded} سکه)",
+                                result.rewardAwarded
+                            )
+                        }
                     }
 
                     _uiState.update {
                         it.copy(
                             totalScore = newScore,
-                            discoveredActiveWordsCount = newDiscoveredCount,
-                            isLevelCompleted = result.isLevelCompleted,
+                            isStageCompleted = result.isSpecialWord,
+                            specialWordFound = it.specialWordFound || result.isSpecialWord,
+                            bonusWordFound = it.bonusWordFound || (result.role == WordRole.BONUS),
                             foundWords = listOf(newFound) + it.foundWords,
-                            feedback = FeedbackBanner.Success(feedbackMessage, result.pointsAwarded)
+                            feedback = feedbackBanner
                         )
                     }
                 }
 
-                is WordDiscoveryInLevelResult.ReservedWordFound -> {
+                is WordDiscoveryInStageResult.AlreadyDiscoveredInStage -> {
                     _uiState.update {
                         it.copy(
-                            feedback = FeedbackBanner.Info(
-                                "واژه «${result.word}» معتبر است اما جزء اهداف این مرحله نیست و برای مراحل بعدی ذخیره می‌ماند!"
-                            )
+                            feedback = FeedbackBanner.Error("کلمه «${result.word}» قبلاً در این مرحله ثبت شده است.")
                         )
                     }
                 }
 
-                is WordDiscoveryInLevelResult.AlreadyDiscoveredInLevel -> {
+                is WordDiscoveryInStageResult.PreviouslyDiscovered -> {
                     _uiState.update {
                         it.copy(
-                            feedback = FeedbackBanner.Error("واژه «${result.word}» قبلاً در این مرحله ثبت شده است.")
+                            feedback = FeedbackBanner.Error("کلمه «${result.word}» قبلاً در مراحل گذشته کشف شده است.")
                         )
                     }
                 }
 
-                is WordDiscoveryInLevelResult.NotAssignedToLevel -> {
+                is WordDiscoveryInStageResult.NotInStage -> {
                     _uiState.update {
                         it.copy(
-                            feedback = FeedbackBanner.Error("واژه «${result.word}» در واژه‌نامه یافت نشد یا جزء کلمات مرحله نیست.")
+                            feedback = FeedbackBanner.Error("کلمه «${result.word}» جزء واژگان مجاز این مرحله نیست.")
                         )
                     }
                 }
@@ -297,7 +397,7 @@ class GameViewModel(
 }
 
 /**
- * Fallback in-memory lifecycle manager for testing without an Android context.
+ * Fallback in-memory vocabulary DAO for unit tests.
  */
 private class InMemoryVocabularyDaoFallback : com.example.wordchin.data.db.dao.VocabularyDao {
     private val db = mutableMapOf<String, com.example.wordchin.data.db.entity.WordLifecycleEntity>()
@@ -311,16 +411,16 @@ private class InMemoryVocabularyDaoFallback : com.example.wordchin.data.db.dao.V
     override suspend fun getActiveWords() = db.values.filter { it.status == com.example.wordchin.domain.model.VocabularyStatus.ACTIVE }.map { it.normalizedWord }
     override suspend fun getAvailableWords() = db.values.filter { it.status == com.example.wordchin.domain.model.VocabularyStatus.AVAILABLE }.map { it.normalizedWord }
     override suspend fun countByStatus(status: com.example.wordchin.domain.model.VocabularyStatus) = db.values.count { it.status == status }
-    override suspend fun updateWordStatus(word: String, status: com.example.wordchin.domain.model.VocabularyStatus, activeLevelId: Long?, updatedAt: Long) {
-        db[word] = com.example.wordchin.data.db.entity.WordLifecycleEntity(word, status, activeLevelId, updatedAt = updatedAt)
+    override suspend fun updateWordStatus(word: String, status: com.example.wordchin.domain.model.VocabularyStatus, activeStageId: Long?, updatedAt: Long) {
+        db[word] = com.example.wordchin.data.db.entity.WordLifecycleEntity(word, status, activeStageId, updatedAt = updatedAt)
     }
-    override suspend fun updateWordsStatus(words: List<String>, status: com.example.wordchin.domain.model.VocabularyStatus, activeLevelId: Long?, updatedAt: Long) {
-        words.forEach { updateWordStatus(it, status, activeLevelId, updatedAt) }
+    override suspend fun updateWordsStatus(words: List<String>, status: com.example.wordchin.domain.model.VocabularyStatus, activeStageId: Long?, updatedAt: Long) {
+        words.forEach { updateWordStatus(it, status, activeStageId, updatedAt) }
     }
-    override suspend fun returnActiveWordsToAvailable(levelId: Long, updatedAt: Long): Int {
+    override suspend fun returnActiveWordsToAvailable(stageId: Long, updatedAt: Long): Int {
         var c = 0
-        db.values.filter { it.activeLevelId == levelId && it.status == com.example.wordchin.domain.model.VocabularyStatus.ACTIVE }.forEach {
-            db[it.normalizedWord] = it.copy(status = com.example.wordchin.domain.model.VocabularyStatus.AVAILABLE, activeLevelId = null, updatedAt = updatedAt)
+        db.values.filter { (it.activeStageId == stageId || it.activeLevelId == stageId) && it.status == com.example.wordchin.domain.model.VocabularyStatus.ACTIVE }.forEach {
+            db[it.normalizedWord] = it.copy(status = com.example.wordchin.domain.model.VocabularyStatus.AVAILABLE, activeStageId = null, activeLevelId = null, updatedAt = updatedAt)
             c++
         }
         return c
@@ -328,7 +428,7 @@ private class InMemoryVocabularyDaoFallback : com.example.wordchin.data.db.dao.V
     override suspend fun markWordsDiscovered(words: List<String>, timestamp: Long): Int {
         var c = 0
         words.forEach {
-            db[it] = com.example.wordchin.data.db.entity.WordLifecycleEntity(it, com.example.wordchin.domain.model.VocabularyStatus.DISCOVERED, null, timestamp, timestamp)
+            db[it] = com.example.wordchin.data.db.entity.WordLifecycleEntity(it, com.example.wordchin.domain.model.VocabularyStatus.DISCOVERED, null, null, timestamp, timestamp)
             c++
         }
         return c
@@ -336,50 +436,50 @@ private class InMemoryVocabularyDaoFallback : com.example.wordchin.data.db.dao.V
 }
 
 /**
- * Fallback in-memory level repository for testing without an Android context.
+ * Fallback in-memory stage repository for unit tests.
  */
-private class InMemoryLevelRepositoryFallback : LevelRepository {
-    private val levels = mutableMapOf<Long, com.example.wordchin.data.db.entity.LevelEntity>()
-    private val words = mutableMapOf<Long, MutableList<com.example.wordchin.data.db.entity.LevelWordEntity>>()
+private class InMemoryStageRepositoryFallback : StageRepository {
+    private val stages = mutableMapOf<Long, StageEntity>()
+    private val words = mutableMapOf<Long, MutableList<StageWordEntity>>()
     private var nextId = 1L
 
-    override suspend fun saveLevelWithWords(
-        level: com.example.wordchin.data.db.entity.LevelEntity,
-        activeWords: List<String>,
-        reservedWords: List<String>
+    override suspend fun saveStageWithWords(
+        stage: StageEntity,
+        wordsList: List<StageWordEntity>
     ): Long {
         val id = nextId++
-        levels[id] = level.copy(id = id)
-        val list = mutableListOf<com.example.wordchin.data.db.entity.LevelWordEntity>()
-        activeWords.forEach { list.add(com.example.wordchin.data.db.entity.LevelWordEntity(id, it, isActive = true)) }
-        reservedWords.forEach { list.add(com.example.wordchin.data.db.entity.LevelWordEntity(id, it, isActive = false)) }
-        words[id] = list
+        stages[id] = stage.copy(id = id)
+        words[id] = wordsList.map { it.copy(stageId = id) }.toMutableList()
         return id
     }
 
-    override suspend fun getLevel(id: Long) = levels[id]
-    override suspend fun getLevelByNumber(levelNumber: Int) = levels.values.firstOrNull { it.levelNumber == levelNumber }
-    override suspend fun getLatestUncompletedLevel() = levels.values.filterNot { it.isCompleted }.maxByOrNull { it.levelNumber }
-    override suspend fun getLevelWords(levelId: Long) = words[levelId] ?: emptyList()
-    override suspend fun getActiveWordsForLevel(levelId: Long) = (words[levelId] ?: emptyList()).filter { it.isActive }.map { it.normalizedWord }
-    override suspend fun getReservedWordsForLevel(levelId: Long) = (words[levelId] ?: emptyList()).filter { !it.isActive }.map { it.normalizedWord }
-    override suspend fun markWordDiscovered(levelId: Long, word: String): Boolean {
-        val list = words[levelId] ?: return false
+    override suspend fun getStage(id: Long) = stages[id]
+    override suspend fun getStageByNumber(stageNumber: Long) = stages.values.firstOrNull { it.stageNumber == stageNumber }
+    override suspend fun getLatestUncompletedStage() = stages.values.filterNot { it.isCompleted }.maxByOrNull { it.stageNumber }
+    override suspend fun getStageWords(stageId: Long) = words[stageId] ?: emptyList()
+    override suspend fun getStageWord(stageId: Long, word: String) = words[stageId]?.firstOrNull { it.normalizedWord == word }
+
+    override suspend fun markWordDiscovered(stageId: Long, word: String, reward: Long): Boolean {
+        val list = words[stageId] ?: return false
         val idx = list.indexOfFirst { it.normalizedWord == word }
         if (idx != -1) {
-            list[idx] = list[idx].copy(isDiscovered = true, discoveredAt = System.currentTimeMillis())
+            list[idx] = list[idx].copy(isDiscovered = true, discoveredAt = System.currentTimeMillis(), rewardAwarded = reward)
             return true
         }
         return false
     }
-    override suspend fun updateLevelScore(levelId: Long, score: Int) {
-        val l = levels[levelId] ?: return
-        levels[levelId] = l.copy(scoreEarned = score)
+
+    override suspend fun updateStageScore(stageId: Long, score: Long) {
+        val s = stages[stageId] ?: return
+        stages[stageId] = s.copy(scoreEarned = score)
     }
-    override suspend fun completeLevel(levelId: Long, finalScore: Int) {
-        val l = levels[levelId] ?: return
-        levels[levelId] = l.copy(isCompleted = true, scoreEarned = finalScore, completedAt = System.currentTimeMillis())
+
+    override suspend fun completeStage(stageId: Long, finalScore: Long) {
+        val s = stages[stageId] ?: return
+        stages[stageId] = s.copy(isCompleted = true, scoreEarned = finalScore, completedAt = System.currentTimeMillis())
     }
-    override suspend fun getTotalScore() = levels.values.filter { it.isCompleted }.sumOf { it.scoreEarned }
-    override suspend fun getCompletedLevelsCount() = levels.values.count { it.isCompleted }
+
+    override suspend fun getTotalScore(): Long = stages.values.sumOf { it.scoreEarned }
+    override suspend fun getHighestStageNumber(): Long = stages.values.maxOfOrNull { it.stageNumber } ?: 0L
+    override suspend fun countCompletedStages(): Long = stages.values.count { it.isCompleted }.toLong()
 }

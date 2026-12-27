@@ -36,18 +36,24 @@ class VocabularyLifecycleTest {
         override suspend fun getAvailableWords() = storage.values.filter { it.status == VocabularyStatus.AVAILABLE }.map { it.normalizedWord }
         override suspend fun countByStatus(status: VocabularyStatus) = storage.values.count { it.status == status }
 
-        override suspend fun updateWordStatus(word: String, status: VocabularyStatus, activeLevelId: Long?, updatedAt: Long) {
-            storage[word] = WordLifecycleEntity(word, status, activeLevelId, updatedAt = updatedAt)
+        override suspend fun updateWordStatus(word: String, status: VocabularyStatus, activeStageId: Long?, updatedAt: Long) {
+            storage[word] = WordLifecycleEntity(
+                normalizedWord = word,
+                status = status,
+                activeStageId = activeStageId,
+                activeLevelId = activeStageId,
+                updatedAt = updatedAt
+            )
         }
 
-        override suspend fun updateWordsStatus(words: List<String>, status: VocabularyStatus, activeLevelId: Long?, updatedAt: Long) {
-            words.forEach { updateWordStatus(it, status, activeLevelId, updatedAt) }
+        override suspend fun updateWordsStatus(words: List<String>, status: VocabularyStatus, activeStageId: Long?, updatedAt: Long) {
+            words.forEach { updateWordStatus(it, status, activeStageId, updatedAt) }
         }
 
-        override suspend fun returnActiveWordsToAvailable(levelId: Long, updatedAt: Long): Int {
+        override suspend fun returnActiveWordsToAvailable(stageId: Long, updatedAt: Long): Int {
             var c = 0
-            storage.values.filter { it.activeLevelId == levelId && it.status == VocabularyStatus.ACTIVE }.forEach {
-                storage[it.normalizedWord] = it.copy(status = VocabularyStatus.AVAILABLE, activeLevelId = null, updatedAt = updatedAt)
+            storage.values.filter { (it.activeStageId == stageId || it.activeLevelId == stageId) && it.status == VocabularyStatus.ACTIVE }.forEach {
+                storage[it.normalizedWord] = it.copy(status = VocabularyStatus.AVAILABLE, activeStageId = null, activeLevelId = null, updatedAt = updatedAt)
                 c++
             }
             return c

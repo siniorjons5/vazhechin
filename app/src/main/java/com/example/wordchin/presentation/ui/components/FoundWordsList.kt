@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.filled.ListAlt
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -123,10 +125,15 @@ fun FoundWordsList(
                                 )
                             },
                             icon = {
+                                val (iconVector, iconTint) = when (item.role) {
+                                    com.example.wordchin.domain.model.WordRole.SPECIAL -> Pair(Icons.Default.Star, MaterialTheme.colorScheme.tertiary)
+                                    com.example.wordchin.domain.model.WordRole.BONUS -> Pair(Icons.Default.CardGiftcard, MaterialTheme.colorScheme.secondary)
+                                    com.example.wordchin.domain.model.WordRole.REGULAR -> Pair(Icons.Default.Check, MaterialTheme.colorScheme.primary)
+                                }
                                 Icon(
-                                    imageVector = Icons.Default.Check,
+                                    imageVector = iconVector,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
+                                    tint = iconTint,
                                     modifier = Modifier.size(16.dp)
                                 )
                             },
