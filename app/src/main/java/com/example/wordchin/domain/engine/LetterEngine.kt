@@ -16,7 +16,8 @@ import com.example.wordchin.domain.model.LetterItem
  * - Generates the assembled word in selection order.
  */
 class LetterEngine(
-    initialPool: List<LetterItem> = emptyList()
+    initialPool: List<LetterItem> = emptyList(),
+    val allowReuse: Boolean = false
 ) {
     private val _availablePool = mutableListOf<LetterItem>()
     private val _selectedLetters = mutableListOf<LetterItem>()
@@ -35,18 +36,19 @@ class LetterEngine(
     }
 
     /**
-     * Returns true if the letter instance exists in the pool and has not yet been selected.
+     * Returns true if the letter instance exists in the pool and either reuse is allowed
+     * or it has not yet been selected.
      */
     fun canSelect(letterId: String): Boolean {
         val exists = _availablePool.any { it.id == letterId }
-        val alreadySelected = _selectedLetters.any { it.id == letterId }
-        return exists && !alreadySelected
+        if (!exists) return false
+        return allowReuse || _selectedLetters.none { it.id == letterId }
     }
 
     /**
      * Selects a letter instance by its unique ID.
      * Preserves selection order.
-     * Prevents selecting an already-selected instance or a non-existent ID.
+     * When [allowReuse] is true, the same letter instance may be selected multiple times.
      * Returns true if selected, false if selection is rejected.
      */
     fun selectLetter(letterId: String): Boolean {
@@ -60,10 +62,15 @@ class LetterEngine(
 
     /**
      * Removes an individually selected letter instance by its ID.
+     * When [allowReuse] is true, removes the most recent matching occurrence.
      * Returns true if removed, false if it was not selected.
      */
     fun removeSelectedLetter(letterId: String): Boolean {
-        val index = _selectedLetters.indexOfFirst { it.id == letterId }
+        val index = if (allowReuse) {
+            _selectedLetters.indexOfLast { it.id == letterId }
+        } else {
+            _selectedLetters.indexOfFirst { it.id == letterId }
+        }
         if (index != -1) {
             _selectedLetters.removeAt(index)
             return true

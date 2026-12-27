@@ -4,6 +4,24 @@ import com.example.wordchin.domain.model.FoundWord
 import com.example.wordchin.domain.model.LetterItem
 
 /**
+ * Top-level navigation destinations inside Wordchin.
+ */
+enum class AppScreen {
+    HOME,
+    GAMEPLAY,
+    SETTINGS
+}
+
+/**
+ * Playable modes accessible from the Home screen.
+ */
+enum class GameMode {
+    INFINITE,
+    TIMED,
+    DUEL
+}
+
+/**
  * Letter tile display model with explicit selection state.
  */
 data class UiLetter(
@@ -25,13 +43,7 @@ sealed interface FeedbackBanner {
 }
 
 /**
- * Reactive, immutable state model driving the Wordchin Stage UI.
- *
- * Requirements:
- * - Dynamic infinite stage number without ceiling (Long).
- * - Base reward calculation: baseReward = currentStageNumber.
- * - Tracks Special Word (completion trigger) and Bonus Word discoveries.
- * - Handles VocabularyExhausted game status.
+ * Reactive, immutable state model driving the Wordchin Home, Gameplay, and Settings UI.
  */
 data class GameUiState(
     val availableLetters: List<UiLetter> = emptyList(),
@@ -51,12 +63,38 @@ data class GameUiState(
     val stageBaseReward: Long = 1L,
     val specialWordFound: Boolean = false,
     val specialWordLength: Int = 0,
+    val specialWordText: String = "",
+    val revealedSpecialIndices: Set<Int> = emptySet(),
     val bonusWordFound: Boolean = false,
+    val bonusWordLength: Int = 0,
+    val bonusWordText: String = "",
     val isStageCompleted: Boolean = false,
     val isVocabularyExhausted: Boolean = false,
     val isLoadingStage: Boolean = false,
     val loadingMessage: String = "",
-    val generationError: String? = null
+    val generationError: String? = null,
+
+    // Navigation, Audio & Hint State
+    val currentScreen: AppScreen = AppScreen.HOME,
+    val previousScreen: AppScreen = AppScreen.HOME,
+    val gameMode: GameMode = GameMode.INFINITE,
+    val soundEnabled: Boolean = true,
+    val hintCostCoins: Long = 5L,
+
+    // Timer State (used for live elapsed time in Infinite/Duel and countdown in Timed)
+    val elapsedSeconds: Int = 0,
+    val remainingSeconds: Int = TIMED_MODE_DURATION_SECONDS,
+    val isTimeUp: Boolean = false,
+
+    // Local 2-Player Pass-and-Play Duel State
+    val duelActivePlayer: Int = 1,
+    val duelPlayer1Score: Long = 0L,
+    val duelPlayer2Score: Long = 0L,
+
+    // Real Stats for Home Utility Dialogs
+    val completedStagesCount: Long = 0L,
+    val discoveredWordsCount: Int = 0,
+    val totalDictionarySize: Int = 0
 ) {
     // Backwards-compatible aliases for legacy references if any
     val currentLevelNumber: Int get() = currentStageNumber.toInt()
@@ -64,6 +102,10 @@ data class GameUiState(
     val isLevelCompleted: Boolean get() = isStageCompleted
     val activeWordsCount: Int get() = 1
     val discoveredActiveWordsCount: Int get() = if (specialWordFound) 1 else 0
+
+    companion object {
+        const val TIMED_MODE_DURATION_SECONDS = 90
+    }
 }
 
 /**
@@ -75,10 +117,20 @@ sealed interface GameUiEvent {
     data object BackspaceTapped : GameUiEvent
     data object ClearTapped : GameUiEvent
     data object SubmitTapped : GameUiEvent
+    data object HintTapped : GameUiEvent
     data object DismissFeedbackTapped : GameUiEvent
     data object NewRoundTapped : GameUiEvent
     data object NextStageTapped : GameUiEvent
     data object RetryStageTapped : GameUiEvent
+    data object RetryTimedTapped : GameUiEvent
+
+    // Navigation & Mode Events
+    data class StartMode(val mode: GameMode) : GameUiEvent
+    data object OpenSettings : GameUiEvent
+    data object NavigateBack : GameUiEvent
+    data object GoHome : GameUiEvent
+    data object ToggleSound : GameUiEvent
+    data object RefreshStats : GameUiEvent
 
     // Backwards-compatible event aliases
     data object NextLevelTapped : GameUiEvent

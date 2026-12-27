@@ -30,9 +30,11 @@ class WordDiscoveryEngine(
      */
     fun findConstructibleWords(
         letters: List<LetterItem>,
-        discoveredWords: Set<String> = emptySet()
+        discoveredWords: Set<String> = emptySet(),
+        allowReuse: Boolean = false
     ): List<String> {
         val letterFrequency = computeLetterFrequencies(letters.map { it.char })
+        val availableChars = letterFrequency.keys
         val totalAvailableLetters = letters.size
 
         val normalizedDiscovered = discoveredWords.map {
@@ -52,18 +54,43 @@ class WordDiscoveryEngine(
             // Extract visible letters (exclude ZWNJ / whitespace)
             val visibleChars = normalized.filter { it != PersianNormalizer.ZWNJ && !it.isWhitespace() }
 
-            // 2. Skip if longer than available letters or shorter than 2 letters
-            if (visibleChars.length < 2 || visibleChars.length > totalAvailableLetters) {
+            // 2. Skip if shorter than 2 letters, or longer than pool when reuse is disabled
+            if (visibleChars.length < 2) {
+                continue
+            }
+            if (!allowReuse && visibleChars.length > totalAvailableLetters) {
                 continue
             }
 
-            // 3. Frequency signature matching
-            if (canConstruct(visibleChars, letterFrequency)) {
+            // 3. Matching (reuse-capable set check or strict frequency matching)
+            val matches = if (allowReuse) {
+                canConstructWithReuse(visibleChars, availableChars)
+            } else {
+                canConstruct(visibleChars, letterFrequency)
+            }
+            if (matches) {
                 constructibleWords.add(normalized)
             }
         }
 
         return constructibleWords.distinct()
+    }
+
+    /**
+     * Checks if [wordChars] can be constructed when each letter in [availableChars] may be reused freely.
+     */
+    fun canConstructWithReuse(
+        wordChars: CharSequence,
+        availableChars: Set<Char>
+    ): Boolean {
+        for (i in 0 until wordChars.length) {
+            val c = wordChars[i]
+            if (c == PersianNormalizer.ZWNJ || c.isWhitespace()) continue
+            if (!availableChars.contains(c)) {
+                return false
+            }
+        }
+        return true
     }
 
     /**

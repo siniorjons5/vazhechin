@@ -31,4 +31,48 @@
     <string name="license_item_3_name">persianwords (jadijadi)</string>
     <string name="license_item_3_license">Dedicated to the public domain under CC0 1.0 Universal.</string>
     <string name="license_mit_full_text">Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the &quot;Software&quot;), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED &quot;AS IS&quot;, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.</string>
+
+    <!-- Home Screen & Modes -->
+    <string name="mode_infinite">بی‌نهایت</string>
+    <string name="mode_duel">دوئل</string>
+    <string name="mode_timed">زماندار</string>
+    <string name="mode_settings">تنظیمات</string>
+    <string name="stage_label_format">مرحله %1$s</string>
+    <string name="home_stats_description">آمار و رکوردها</string>
+    <string name="home_dictionary_description">واژه‌نامه</string>
+    <string name="home_licenses_description">منابع و مجوزها</string>
+    <string name="stats_dialog_title">آمار و رکوردهای شما</string>
+    <string name="stats_completed_stages">مراحل تکمیل‌شده</string>
+    <string name="stats_total_coins">مجموع سکه‌ها</string>
+    <string name="stats_discovered_words">واژه‌های کشف‌شده</string>
+    <string name="dictionary_dialog_title">بانک واژگان فارسی</string>
+    <string name="dictionary_total_words">کل واژه‌های معتبر</string>
+    <string name="dictionary_discovered_words">واژه‌های کشف‌شده</string>
+    <string name="dictionary_remaining_words">واژه‌های باقی‌مانده</string>
+    <string name="player_profile_description">نشان بازیکن</string>
+
+    <!-- Gameplay HUD -->
+    <string name="stage_objective_title">هدف مرحله</string>
+    <string name="special_word_title">کلمه ویژه (صعود)</string>
+    <string name="bonus_word_title">کلمه بونوس</string>
+    <string name="found_words_ribbon_title">کلمات پیدا شده</string>
+    <string name="word_badge_special">ویژه</string>
+    <string name="word_badge_bonus">بونوس</string>
+    <string name="word_badge_regular">عادی</string>
+    <string name="next_stage_button">صعود به مرحله بعد</string>
+    <string name="hint_button_label">راهنما</string>
+    <string name="hint_button_description">آشکارسازی یک حرف از کلمه ویژه</string>
+    <string name="menu_button_description">بازگشت به صفحه اصلی</string>
+    <string name="sound_button_on_description">صدا روشن</string>
+    <string name="sound_button_off_description">صدا خاموش</string>
+    <string name="timer_label_seconds">ثانیه</string>
+    <string name="timer_label_elapsed">زمان</string>
+    <string name="time_up_title">زمان به پایان رسید!</string>
+    <string name="time_up_message">می‌توانید همین مرحله را دوباره با زمان تازه امتحان کنید.</string>
+    <string name="retry_stage_button">تلاش مجدد</string>
+    <string name="no_found_words_hint">با لمس حروف روی چرخ، اولین واژه را بسازید</string>
+    <string name="duel_player_1">بازیکن ۱</string>
+    <string name="duel_player_2">بازیکن ۲</string>
+    <string name="duel_turn_format">نوبت %1$s</string>
+    <string name="duel_next_round_button">راند بعدی دوئل</string>
 </resources>

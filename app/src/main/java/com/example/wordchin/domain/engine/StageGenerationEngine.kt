@@ -33,7 +33,8 @@ class StageGenerationEngine(
     private val stageRepository: StageRepository,
     private val letterGenerator: LetterGenerator = LetterGenerator(),
     private val random: Random = Random(),
-    private val maxAttempts: Int = 50
+    private val maxAttempts: Int = 50,
+    private val allowLetterReuse: Boolean = true
 ) {
 
     /**
@@ -75,7 +76,8 @@ class StageGenerationEngine(
             // 1. Select Special Word candidate
             val candidateSpecialWord = specialCandidates[random.nextInt(specialCandidates.size)]
             val specialFreq = WordDiscoveryEngine.computeLetterFrequencies(candidateSpecialWord.asIterable())
-            val specialCharsCount = specialFreq.values.sum()
+            val specialUniqueChars = specialFreq.keys
+            val specialCharsCount = if (allowLetterReuse) specialUniqueChars.size else specialFreq.values.sum()
 
             if (specialCharsCount > targetLetterCount) {
                 continue
@@ -85,7 +87,11 @@ class StageGenerationEngine(
             val bonusCandidates = eligibleWords.filter { word ->
                 if (word == candidateSpecialWord) return@filter false
                 val bonusFreq = WordDiscoveryEngine.computeLetterFrequencies(word.asIterable())
-                val combinedCount = computeCombinedLetterCount(specialFreq, bonusFreq)
+                val combinedCount = if (allowLetterReuse) {
+                    (specialUniqueChars + bonusFreq.keys).size
+                } else {
+                    computeCombinedLetterCount(specialFreq, bonusFreq)
+                }
                 combinedCount in 2..targetLetterCount
             }
 
@@ -97,16 +103,31 @@ class StageGenerationEngine(
             val bonusFreq = WordDiscoveryEngine.computeLetterFrequencies(candidateBonusWord.asIterable())
 
             // 3. Construct guaranteed letter pool
-            val combinedFreq = computeCombinedFrequencies(specialFreq, bonusFreq)
             val lettersList = mutableListOf<Char>()
-            for ((char, count) in combinedFreq) {
-                repeat(count) { lettersList.add(char) }
-            }
-
-            // Fill remaining slots up to targetLetterCount with random Persian letters
-            while (lettersList.size < targetLetterCount) {
-                val filler = letterGenerator.generateLetterCollection(1).first().char
-                lettersList.add(filler)
+            if (allowLetterReuse) {
+                lettersList.addAll(specialUniqueChars + bonusFreq.keys)
+                var fillerGuard = 0
+                while (lettersList.size < targetLetterCount && fillerGuard < 40) {
+                    fillerGuard++
+                    val filler = letterGenerator.generateLetterCollection(1).first().char
+                    if (!lettersList.contains(filler)) {
+                        lettersList.add(filler)
+                    }
+                }
+                // Safety fallback if pool still short
+                while (lettersList.size < targetLetterCount) {
+                    val filler = letterGenerator.generateLetterCollection(1).first().char
+                    lettersList.add(filler)
+                }
+            } else {
+                val combinedFreq = computeCombinedFrequencies(specialFreq, bonusFreq)
+                for ((char, count) in combinedFreq) {
+                    repeat(count) { lettersList.add(char) }
+                }
+                while (lettersList.size < targetLetterCount) {
+                    val filler = letterGenerator.generateLetterCollection(1).first().char
+                    lettersList.add(filler)
+                }
             }
 
             // Shuffle letters to obscure direct word reading
@@ -123,7 +144,8 @@ class StageGenerationEngine(
             // 4. Find all valid dictionary words constructible from these letters
             val allConstructible = discoveryEngine.findConstructibleWords(
                 letters = letterItems,
-                discoveredWords = discoveredWords
+                discoveredWords = discoveredWords,
+                allowReuse = allowLetterReuse
             )
 
             // Verify both Special and Bonus words are constructible
