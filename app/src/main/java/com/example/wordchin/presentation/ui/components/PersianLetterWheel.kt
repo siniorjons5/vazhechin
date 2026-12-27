@@ -123,9 +123,8 @@ private const val REGRAB_SPIN_SPEED_RAD = 2.2f       // Below this speed, flung 
  * - Uses only the 6 user-provided 8-slot wooden wheels (no classic fallback wheel).
  * - Fills empty slots (< 8 unique letters) with real precious gemstone sprites locked to the wheel.
  * - Rests calmly and performs only a gentle, subtle nudge every 10 seconds when idle.
- * - Can be grabbed/stopped or spun rapidly from anywhere on the wheel or center hub.
- * - Above a speed threshold, centrifugal force flings letter tiles outward around the wheel.
- * - Once slowed or held still, flung tiles can be dragged back anywhere inside the wheel ring.
+ * - Can be grabbed/stopped or spun smoothly from anywhere on the wheel or center hub.
+ * - Letters and decorative gemstones stay permanently locked inside their wheel slots at all spin speeds.
  * - Letter glyphs remain upright at all rotation angles for effortless Persian readability.
  * - NO selection order numbers displayed on or next to letters.
  */
@@ -178,11 +177,11 @@ fun PersianLetterWheel(
         contentAlignment = Alignment.Center
     ) {
         // Reserve ~68dp on each side for the Hint & System Clock badges while keeping the full Box touchable
-        val availableCenterWidth = (maxWidth - 136.dp).coerceAtLeast(180.dp)
-        val wheelSize = min(availableCenterWidth, maxHeight - 8.dp).coerceIn(184.dp, 276.dp)
+        val availableCenterWidth = (maxWidth - 132.dp).coerceAtLeast(180.dp)
+        val wheelSize = min(availableCenterWidth, maxHeight - 4.dp).coerceIn(184.dp, 256.dp)
         // Measured from the 6 new 8-slot wheel skins:
         // center of each built-in cream wooden pad = 0.666 * outerR, diameter = 0.171 * wheelSize
-        val builtInPadDiameter = (wheelSize * 0.171f).coerceIn(32.dp, 48.dp)
+        val builtInPadDiameter = (wheelSize * 0.171f).coerceIn(32.dp, 46.dp)
         val padSize = builtInPadDiameter.coerceAtLeast(48.dp)
         val orbitRadius = (wheelSize / 2f) * 0.666f
         val outerPx = with(density) { (wheelSize / 2f).toPx() }
@@ -250,58 +249,14 @@ fun PersianLetterWheel(
                     nudgeElapsedSec = -1f
                 }
 
-                // Trigger centrifugal fling when spun faster than threshold
-                if (abs(angularVelocity) >= FLING_THRESHOLD_RAD) {
-                    val omega = angularVelocity
-                    tileStates.forEachIndexed { idx, tile ->
-                        if (!tile.isDetached) {
-                            tile.isDetached = true
-                            val worldAngle = wheelAngleRad + tile.localAngle
-                            val cosA = cos(worldAngle)
-                            val sinA = sin(worldAngle)
-                            tile.freeX = orbitPx * cosA
-                            tile.freeY = orbitPx * sinA
-
-                            // Radial outward + tangential throw with slight natural spread
-                            val spread = 0.85f + ((idx * 37) % 30) / 100f
-                            val radialSpeed = (280f + abs(omega) * 18f) * spread
-                            val tangentSpeed = omega * orbitPx * 0.16f
-                            tile.velX = cosA * radialSpeed - sinA * tangentSpeed
-                            tile.velY = sinA * radialSpeed + cosA * tangentSpeed
-                        }
-                    }
-                }
-
-                // Update physics for flying detached tiles (skip the one actively dragged by finger)
-                val damping = exp(-SCATTER_DAMPING_PER_SEC * dt)
+                // Letters always stay permanently docked inside the wheel — never fling or detach outside!
                 for (tile in tileStates) {
-                    if (tile.isDetached && tile.id != draggingTileId) {
-                        if (abs(tile.velX) > 2f || abs(tile.velY) > 2f) {
-                            tile.freeX += tile.velX * dt
-                            tile.freeY += tile.velY * dt
-
-                            // Soft bounce off surrounding play area boundary
-                            if (tile.freeX > scatterMaxX) {
-                                tile.freeX = scatterMaxX
-                                tile.velX = -abs(tile.velX) * 0.45f
-                            } else if (tile.freeX < -scatterMaxX) {
-                                tile.freeX = -scatterMaxX
-                                tile.velX = abs(tile.velX) * 0.45f
-                            }
-                            if (tile.freeY > scatterMaxY) {
-                                tile.freeY = scatterMaxY
-                                tile.velY = -abs(tile.velY) * 0.45f
-                            } else if (tile.freeY < -scatterMaxY) {
-                                tile.freeY = -scatterMaxY
-                                tile.velY = abs(tile.velY) * 0.45f
-                            }
-
-                            tile.velX *= damping
-                            tile.velY *= damping
-                        } else {
-                            tile.velX = 0f
-                            tile.velY = 0f
-                        }
+                    if (tile.isDetached) {
+                        tile.isDetached = false
+                        tile.freeX = 0f
+                        tile.freeY = 0f
+                        tile.velX = 0f
+                        tile.velY = 0f
                     }
                 }
             }
@@ -584,26 +539,21 @@ fun PersianLetterWheel(
                     WheelLetterPad(
                         letter = letter,
                         padSizeDp = builtInPadDiameter,
-                        isDetached = isDetached,
-                        isBeingDragged = isBeingDragged,
-                        useBuiltInPad = useBuiltInPad,
-                        enabled = enabled && !isDetached,
+                        isDetached = false,
+                        isBeingDragged = false,
+                        useBuiltInPad = true,
+                        enabled = enabled,
                         isNightMode = isNightMode,
                         onAccessibleClick = { latestOnLetterClick(letter.id) },
                         modifier = Modifier
-                            .zIndex(if (isBeingDragged) 20f else if (isDetached) 10f else 1f)
+                            .zIndex(1f)
                             .graphicsLayer {
                                 val currentPhysics = tileStates.getOrNull(idx)
-                                if (currentPhysics != null && currentPhysics.isDetached) {
-                                    translationX = currentPhysics.freeX
-                                    translationY = currentPhysics.freeY
-                                } else {
-                                    val baseAngle = currentPhysics?.localAngle
-                                        ?: ((idx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
-                                    val angle = wheelAngleRad + baseAngle
-                                    translationX = orbitPx * cos(angle)
-                                    translationY = orbitPx * sin(angle)
-                                }
+                                val baseAngle = currentPhysics?.localAngle
+                                    ?: ((idx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
+                                val angle = wheelAngleRad + baseAngle
+                                translationX = orbitPx * cos(angle)
+                                translationY = orbitPx * sin(angle)
                             }
                     )
                 }

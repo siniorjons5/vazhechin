@@ -298,15 +298,15 @@ fun WordchinGameScreen(
                                     .widthIn(max = 560.dp)
                                     .verticalScroll(rememberScrollState())
                                     .heightIn(min = minViewportHeight)
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.SpaceBetween
                             ) {
-                                // TOP GROUP: Header + Duel Bar + Permanently Open Objective & Found Words Board
+                                // TOP GROUP: Header + Duel Bar + Compact Single-Row Objective & Found Words Board
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     // 1. Top Ornate Header Bar
                                     OrnateGameplayHeader(
@@ -345,19 +345,17 @@ fun WordchinGameScreen(
                                         isFirstStage = isFirstStage,
                                         isNightMode = isNightMode,
                                         canGoPreviousStage = uiState.canGoPreviousStage,
-                                        skipWordCostCoins = uiState.skipWordCostCoins,
-                                        onRequestSkipWord = { viewModel.onEvent(GameUiEvent.RequestSkipWord) },
                                         onPreviousStage = { viewModel.onEvent(GameUiEvent.PreviousStageTapped) },
                                         onNextStage = { viewModel.onEvent(GameUiEvent.NextStageTapped) }
                                     )
                                 }
 
-                                // BOTTOM GROUP: Selected Word Input Bar lowered closer above the 8-slot Wheel
+                                // BOTTOM GROUP: Selected Word Input Bar compactly perched above the 8-slot Wheel
                                 val isFirstStage = uiState.currentStageNumber == 1L
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 12.dp),
+                                        .padding(top = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
@@ -374,7 +372,7 @@ fun WordchinGameScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(44.dp),
+                                            .height(38.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         androidx.compose.animation.AnimatedVisibility(
@@ -395,7 +393,7 @@ fun WordchinGameScreen(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(288.dp),
+                                            .height(262.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         // Full-area spinner wheel layer — stays unlocked after stage completion so player can keep finding words!
@@ -468,76 +466,6 @@ fun WordchinGameScreen(
         TimeUpDialog(
             onRetry = { viewModel.onEvent(GameUiEvent.RetryTimedTapped) },
             onHome = { viewModel.onEvent(GameUiEvent.GoHome) }
-        )
-    }
-
-    if (uiState.showSkipWordConfirmDialog) {
-        AlertDialog(
-            onDismissRequest = { viewModel.onEvent(GameUiEvent.DismissSkipWordDialog) },
-            title = {
-                Text(
-                    text = stringResource(R.string.skip_word_dialog_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.skip_word_dialog_message_format,
-                        PersianDigits.format(uiState.skipWordCostCoins, useGrouping = true),
-                        PersianDigits.format(uiState.totalScore, useGrouping = true)
-                    ),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.onEvent(GameUiEvent.ConfirmSkipWord) },
-                    modifier = Modifier.testTag("confirm_skip_word_button")
-                ) {
-                    Text(stringResource(R.string.skip_word_confirm_button))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.onEvent(GameUiEvent.DismissSkipWordDialog) }) {
-                    Text(stringResource(R.string.word_bank_cancel))
-                }
-            }
-        )
-    }
-
-    if (uiState.showInsufficientCoinsDialog) {
-        AlertDialog(
-            onDismissRequest = { viewModel.onEvent(GameUiEvent.DismissInsufficientCoinsDialog) },
-            title = {
-                Text(
-                    text = stringResource(R.string.insufficient_coins_dialog_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.insufficient_coins_dialog_message_format,
-                        PersianDigits.format(uiState.skipWordCostCoins, useGrouping = true),
-                        PersianDigits.format(uiState.totalScore, useGrouping = true)
-                    ),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.onEvent(GameUiEvent.OpenContinuePrompt) },
-                    modifier = Modifier.testTag("insufficient_coins_continue_prompt_button")
-                ) {
-                    Text(stringResource(R.string.insufficient_coins_go_home_button))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { viewModel.onEvent(GameUiEvent.DismissInsufficientCoinsDialog) }) {
-                    Text(stringResource(R.string.insufficient_coins_keep_playing_button))
-                }
-            }
         )
     }
 }
@@ -700,7 +628,7 @@ private fun OrnateWordInputBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp),
+                .height(60.dp),
             contentAlignment = Alignment.Center
         ) {
             Image(

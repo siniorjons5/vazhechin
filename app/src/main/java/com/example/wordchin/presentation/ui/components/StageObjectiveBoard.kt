@@ -19,9 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
@@ -114,14 +114,14 @@ fun StageObjectiveBoard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 18.dp)
-                .shadow(8.dp, RoundedCornerShape(22.dp), ambientColor = LapisBorderDark)
-                .clip(RoundedCornerShape(22.dp))
+                .padding(top = 15.dp)
+                .shadow(8.dp, RoundedCornerShape(20.dp), ambientColor = LapisBorderDark)
+                .clip(RoundedCornerShape(20.dp))
                 .background(cardSurface)
                 .border(
                     width = 2.5.dp,
                     brush = outerBorderBrush,
-                    shape = RoundedCornerShape(22.dp)
+                    shape = RoundedCornerShape(20.dp)
                 )
         ) {
             // Top Lapis Blue Objective Zone (Mystery plaques — NO letter counts!)
@@ -131,7 +131,7 @@ fun StageObjectiveBoard(
                     .background(
                         Brush.verticalGradient(listOf(LapisLight, LapisMid, LapisDeep))
                     )
-                    .padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 14.dp),
+                    .padding(start = 10.dp, end = 10.dp, top = 20.dp, bottom = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val hasSecondSpecial = secondSpecialWordText.isNotEmpty()
@@ -287,70 +287,13 @@ fun StageObjectiveBoard(
                     }
                 }
 
-                // Stage Navigation & Paid Skip Action Row (available on every stage!)
-                val showSkip = !isStageCompleted && onRequestSkipWord != null && skipWordCostCoins > 0L
-                val showPrev = canGoPreviousStage && onPreviousStage != null
-                if (!isStageCompleted && (showSkip || showPrev)) {
+                // «برگشت به مرحله قبل» button when not yet completed (paid «کلمه جدید» removed)
+                if (!isStageCompleted && canGoPreviousStage && onPreviousStage != null) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (showPrev && onPreviousStage != null) {
-                            PreviousStageButton(
-                                onClick = onPreviousStage,
-                                modifier = if (showSkip) Modifier.weight(1f) else Modifier.widthIn(min = 170.dp)
-                            )
-                        }
-                        if (showSkip && onRequestSkipWord != null) {
-                            Box(
-                                modifier = Modifier
-                                    .then(if (showPrev) Modifier.weight(1f) else Modifier)
-                                    .testTag("skip_word_button")
-                                    .height(48.dp)
-                                    .clickable(onClick = onRequestSkipWord),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth(if (showPrev) 1f else 0.7f)
-                                        .shadow(3.dp, RoundedCornerShape(14.dp), ambientColor = GoldShadow)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(
-                                            Brush.verticalGradient(listOf(GoldHighlight, GoldBright, GoldRich))
-                                        )
-                                        .border(
-                                            width = 1.4.dp,
-                                            color = WalnutDark.copy(alpha = 0.6f),
-                                            shape = RoundedCornerShape(14.dp)
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.ic_coin),
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(
-                                            R.string.new_word_paid_button_format,
-                                            PersianDigits.format(skipWordCostCoins)
-                                        ),
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 11.5.sp
-                                        ),
-                                        color = InkDarkBrown,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    PreviousStageButton(
+                        onClick = onPreviousStage,
+                        modifier = Modifier.fillMaxWidth(0.62f)
+                    )
                 }
             }
 
@@ -358,22 +301,22 @@ fun StageObjectiveBoard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.5.dp)
+                    .height(2.dp)
                     .background(Brush.horizontalGradient(listOf(GoldShadow, GoldHighlight, GoldShadow)))
             )
 
-            // Bottom Cream Parchment Zone («کلمات پیدا شده» — single scrollable row)
+            // Bottom Cream Parchment Zone («کلمات پیدا شده» — compact single horizontal scrolling row)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(0.72f)
-                        .height(38.dp),
+                        .fillMaxWidth(0.68f)
+                        .height(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Image(
@@ -386,18 +329,18 @@ fun StageObjectiveBoard(
                         text = stringResource(R.string.found_words_ribbon_title),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp
+                            fontSize = 13.sp
                         ),
                         color = InkDarkBrown
                     )
                 }
 
-                // Permanently open scrollable multi-row tray so «کلمات پیدا شده» never collapses
+                // Single compact horizontal scrollable line so the whole screen fits without vertical scrolling
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(126.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
                         .background(
                             if (isNightMode) WalnutDark.copy(alpha = 0.28f)
                             else ParchmentBorder.copy(alpha = 0.16f)
@@ -405,11 +348,11 @@ fun StageObjectiveBoard(
                         .border(
                             width = 1.dp,
                             color = (if (isNightMode) GoldRich else ParchmentBorder).copy(alpha = 0.35f),
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(12.dp)
                         )
-                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                         .testTag("found_words_row"),
-                    contentAlignment = if (foundWords.isEmpty()) Alignment.Center else Alignment.TopCenter
+                    contentAlignment = Alignment.Center
                 ) {
                     if (foundWords.isEmpty()) {
                         Text(
@@ -418,18 +361,19 @@ fun StageObjectiveBoard(
                             } else {
                                 stringResource(R.string.no_words_yet)
                             },
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = (if (isNightMode) NightTextMuted else InkWarmMuted).copy(alpha = 0.78f),
                             textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 12.dp)
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp)
                         )
                     } else {
-                        FlowRow(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.Start),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             foundWords.forEach { found ->
                                 when (found.role) {
