@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -48,6 +49,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -77,6 +81,15 @@ fun WordchinGameScreen(
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var showSettings by remember { mutableStateOf(false) }
+
+    if (showSettings) {
+        SettingsScreen(
+            onBack = { showSettings = false },
+            modifier = modifier
+        )
+        return
+    }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Scaffold(
@@ -109,7 +122,8 @@ fun WordchinGameScreen(
                             stageNumber = uiState.currentStageNumber,
                             baseReward = uiState.stageBaseReward,
                             totalScore = uiState.totalScore,
-                            onNewRound = { viewModel.onEvent(GameUiEvent.NewRoundTapped) }
+                            onNewRound = { viewModel.onEvent(GameUiEvent.NewRoundTapped) },
+                            onOpenSettings = { showSettings = true }
                         )
 
                         // Stage Objective Target Card (Special & Bonus Words)
@@ -223,6 +237,7 @@ private fun StageHeaderSection(
     baseReward: Long,
     totalScore: Long,
     onNewRound: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -230,7 +245,7 @@ private fun StageHeaderSection(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = stringResource(R.string.game_title),
                 style = MaterialTheme.typography.headlineMedium.copy(
@@ -259,7 +274,7 @@ private fun StageHeaderSection(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             IconButton(
                 onClick = onNewRound,
@@ -271,7 +286,21 @@ private fun StageHeaderSection(
                     imageVector = Icons.Default.Refresh,
                     contentDescription = stringResource(R.string.new_round_button),
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .testTag("settings_button")
+                    .size(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = stringResource(R.string.settings_button_description),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
 
