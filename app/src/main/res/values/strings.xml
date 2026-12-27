@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Wordchin</string>
+    <string name="game_title">واژه‌چین</string>
+    <string name="score_label">امتیاز</string>
+    <string name="words_count_label">واژه‌ها</string>
+    <string name="found_words_title">واژه‌های ثبت‌شده</string>
+    <string name="confirm_button">ثبت واژه</string>
+    <string name="clear_button">پاک کردن</string>
+    <string name="backspace_button">حذف حرف</string>
+    <string name="new_round_button">دور جدید</string>
+    <string name="tap_letters_hint">برای ساخت واژه، حروف را لمس کنید</string>
+    <string name="word_accepted_format">آفرین! «%1$s» ثبت شد (+%2$d امتیاز)</string>
+    <string name="word_rejected_format">واژه «%1$s» در واژه‌نامه تستی یافت نشد</string>
+    <string name="word_duplicate_format">واژه «%1$s» قبلاً ثبت شده است</string>
+    <string name="word_too_short">طول واژه باید حداقل ۲ حرف باشد</string>
+    <string name="no_words_yet">هنوز واژه‌ای ثبت نشده است</string>
+</resources>
