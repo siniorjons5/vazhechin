@@ -29,6 +29,8 @@ import com.example.wordchin.domain.model.StageGenerationResult
 import com.example.wordchin.domain.model.WordRole
 import com.example.wordchin.domain.repository.PersianDictionaryRepository
 import com.example.wordchin.domain.repository.SentenceRepository
+import com.example.wordchin.domain.validator.PersianNormalizer
+import com.example.wordchin.presentation.ui.components.PersianDigits
 import com.example.wordchin.presentation.ui.theme.WheelSkinRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -68,6 +70,7 @@ class GameViewModel(
 
     private val eyeCareStore = EyeCarePreferencesStore(application)
     private val deletionStore = WordBankDeletionStore(application)
+    private val sessionTemporaryWords = LinkedHashMap<Int, LinkedHashSet<String>>()
     private val appContext = application
     private val initialEyeCare = eyeCareStore.load()
 
@@ -432,6 +435,15 @@ class GameViewModel(
             is GameUiEvent.RestoreDeletedWords -> {
                 restoreAllDeletedWords()
             }
+            is GameUiEvent.ConfirmAddWordToBank -> {
+                confirmAddPendingWord()
+            }
+            is GameUiEvent.DismissAddWordToBank -> {
+                dismissPendingWordDialog()
+            }
+            is GameUiEvent.ClearTemporaryWords -> {
+                clearTemporarySessionWords()
+            }
         }
     }
 
@@ -457,18 +469,20 @@ class GameViewModel(
         if (wordsToDelete.isEmpty()) return
         _uiState.update { it.copy(isUpdatingWordBank = true) }
         viewModelScope.launch {
-            val (sortedWords, deletedCount) = withContext(Dispatchers.IO) {
+            val (sortedWords, deletedCount, tempSnapshot) = withContext(Dispatchers.IO) {
                 deletionStore.addDeletedWords(wordsToDelete)
+                removeWordsFromTemporarySession(wordsToDelete)
                 masterDictionary.removeWords(wordsToDelete)
                 lifecycleManager.deleteWords(wordsToDelete)
                 val updatedWords = masterDictionary.getAllWords().sorted()
-                updatedWords to deletionStore.loadDeletedWords().size
+                Triple(updatedWords, deletionStore.loadDeletedWords().size, snapshotTemporaryWordsByLength())
             }
             _uiState.update {
                 it.copy(
                     wordBankWords = sortedWords,
                     deletedWordsCount = deletedCount,
                     totalDictionarySize = sortedWords.size,
+                    temporaryWordsByLength = tempSnapshot,
                     isUpdatingWordBank = false
                 )
             }
@@ -481,11 +495,22 @@ class GameViewModel(
         viewModelScope.launch {
             val restoredWords = withContext(Dispatchers.IO) {
                 deletionStore.restoreAll()
+                val tempWords = currentTemporaryWordsSet()
                 if (appContext != null && masterDictionary is MasterPersianDictionary) {
                     val assetWords = AssetPersianDictionaryLoader.loadFromAssets(appContext)
-                    masterDictionary.replaceAll(assetWords)
+                    val combined = LinkedHashSet<String>(assetWords.size + tempWords.size).apply {
+                        addAll(assetWords)
+                        addAll(tempWords)
+                    }
+                    masterDictionary.replaceAll(combined)
                 } else if (masterDictionary is MasterPersianDictionary) {
-                    masterDictionary.replaceAll(MasterPersianDictionary.MASTER_VOCABULARY)
+                    val combined = LinkedHashSet<String>(
+                        MasterPersianDictionary.MASTER_VOCABULARY.size + tempWords.size
+                    ).apply {
+                        addAll(MasterPersianDictionary.MASTER_VOCABULARY)
+                        addAll(tempWords)
+                    }
+                    masterDictionary.replaceAll(combined)
                 }
                 lifecycleManager.registerVocabulary(masterDictionary.getAllWords())
                 masterDictionary.getAllWords().sorted()
@@ -1171,79 +1196,7 @@ class GameViewModel(
 
             when (result) {
                 is WordDiscoveryInStageResult.WordDiscovered -> {
-                    letterEngine.clearSelection()
-                    syncLetterState()
-
-                    val currentState = _uiState.value
-                    val matchedPrimarySpecial = result.role == WordRole.SPECIAL && result.word == currentState.specialWordText
-                    val matchedSecondarySpecial = result.role == WordRole.SPECIAL &&
-                        currentState.secondSpecialWordText.isNotEmpty() &&
-                        result.word == currentState.secondSpecialWordText
-                    val newFound = FoundWord(
-                        word = result.word,
-                        score = result.rewardAwarded,
-                        role = result.role
-                    )
-                    val newScore = currentState.totalScore + result.rewardAwarded
-                    val isDuel = currentState.gameMode == GameMode.DUEL
-                    val activePlayer = currentState.duelActivePlayer
-
-                    val nextP1 = if (isDuel && activePlayer == 1) currentState.duelPlayer1Score + result.rewardAwarded else currentState.duelPlayer1Score
-                    val nextP2 = if (isDuel && activePlayer == 2) currentState.duelPlayer2Score + result.rewardAwarded else currentState.duelPlayer2Score
-                    val nextPlayer = if (isDuel && !result.isSpecialWord) {
-                        if (activePlayer == 1) 2 else 1
-                    } else {
-                        activePlayer
-                    }
-
-                    val isStageNowCompleted = currentState.isStageCompleted || result.isStageNowCompleted
-                    val feedbackBanner = when (result.role) {
-                        WordRole.SPECIAL -> {
-                            if (result.isStageNowCompleted) {
-                                FeedbackBanner.Success(
-                                    "آفرین! کلمه ویژه «${result.word}» کشف شد! (+${result.rewardAwarded} سکه) — می‌توانید در همین مرحله بمانید یا به مرحله بعد بروید.",
-                                    result.rewardAwarded
-                                )
-                            } else {
-                                FeedbackBanner.Success(
-                                    "عالی! اولین کلمه ویژه «${result.word}» کشف شد! (+${result.rewardAwarded} سکه) — یک کلمه ویژه دیگر باقی مانده است.",
-                                    result.rewardAwarded
-                                )
-                            }
-                        }
-                        WordRole.BONUS -> {
-                            FeedbackBanner.Success(
-                                "فوق‌العاده! کلمه بونوس «${result.word}» کشف شد! (+${result.rewardAwarded} سکه)",
-                                result.rewardAwarded
-                            )
-                        }
-                        WordRole.REGULAR -> {
-                            FeedbackBanner.Success(
-                                "کلمه «${result.word}» ثبت شد (+${result.rewardAwarded} سکه)",
-                                result.rewardAwarded
-                            )
-                        }
-                    }
-
-                    if (result.isStageNowCompleted) {
-                        stopTimer()
-                    }
-
-                    _uiState.update {
-                        it.copy(
-                            totalScore = newScore,
-                            isStageCompleted = isStageNowCompleted,
-                            specialWordFound = it.specialWordFound || matchedPrimarySpecial || (result.isSpecialWord && !matchedSecondarySpecial),
-                            secondSpecialWordFound = it.secondSpecialWordFound || matchedSecondarySpecial,
-                            bonusWordFound = it.bonusWordFound || (result.role == WordRole.BONUS),
-                            foundWords = listOf(newFound) + it.foundWords,
-                            duelPlayer1Score = nextP1,
-                            duelPlayer2Score = nextP2,
-                            duelActivePlayer = nextPlayer,
-                            feedback = feedbackBanner
-                        )
-                    }
-                    refreshStats()
+                    applyWordDiscoveredResult(result)
                 }
 
                 is WordDiscoveryInStageResult.AlreadyDiscoveredInStage -> {
@@ -1267,15 +1220,275 @@ class GameViewModel(
                 }
 
                 is WordDiscoveryInStageResult.NotInStage -> {
-                    letterEngine.clearSelection()
-                    syncLetterState()
-                    _uiState.update {
-                        it.copy(
-                            feedback = FeedbackBanner.Error("کلمه «${result.word}» جزء واژگان مجاز این مرحله نیست.")
-                        )
+                    val cleanWord = PersianNormalizer.normalize(word)
+                    val (inMasterBank, alreadyGloballyDiscovered, fallbackDiscovery) = withContext(Dispatchers.IO) {
+                        val inBank = masterDictionary.contains(cleanWord)
+                        val discoveredBefore = if (inBank) {
+                            lifecycleManager.getDiscoveredWords().contains(cleanWord)
+                        } else {
+                            false
+                        }
+                        val recoveredResult = if (inBank && !discoveredBefore && currentStageId > 0L) {
+                            stageRepository.addStageWord(
+                                StageWordEntity(
+                                    stageId = currentStageId,
+                                    normalizedWord = cleanWord,
+                                    wordRole = WordRole.REGULAR
+                                )
+                            )
+                            stageCompletionManager.processWordDiscovery(currentStageId, cleanWord)
+                        } else {
+                            null
+                        }
+                        Triple(inBank, discoveredBefore, recoveredResult)
+                    }
+
+                    when {
+                        fallbackDiscovery is WordDiscoveryInStageResult.WordDiscovered -> {
+                            applyWordDiscoveredResult(fallbackDiscovery)
+                        }
+                        inMasterBank && alreadyGloballyDiscovered -> {
+                            letterEngine.clearSelection()
+                            syncLetterState()
+                            _uiState.update {
+                                it.copy(
+                                    feedback = FeedbackBanner.Error("کلمه «$cleanWord» قبلاً در مراحل گذشته کشف شده است.")
+                                )
+                            }
+                        }
+                        else -> {
+                            _uiState.update {
+                                it.copy(
+                                    pendingWordToAdd = cleanWord,
+                                    pendingWordToAddLength = visibleLen,
+                                    feedback = null
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
+    }
+
+    private suspend fun applyWordDiscoveredResult(
+        result: WordDiscoveryInStageResult.WordDiscovered,
+        customBanner: FeedbackBanner.Success? = null
+    ) {
+        letterEngine.clearSelection()
+        syncLetterState()
+
+        val currentState = _uiState.value
+        val matchedPrimarySpecial = result.role == WordRole.SPECIAL && result.word == currentState.specialWordText
+        val matchedSecondarySpecial = result.role == WordRole.SPECIAL &&
+            currentState.secondSpecialWordText.isNotEmpty() &&
+            result.word == currentState.secondSpecialWordText
+        val newFound = FoundWord(
+            word = result.word,
+            score = result.rewardAwarded,
+            role = result.role
+        )
+        val newScore = currentState.totalScore + result.rewardAwarded
+        val isDuel = currentState.gameMode == GameMode.DUEL
+        val activePlayer = currentState.duelActivePlayer
+
+        val nextP1 = if (isDuel && activePlayer == 1) currentState.duelPlayer1Score + result.rewardAwarded else currentState.duelPlayer1Score
+        val nextP2 = if (isDuel && activePlayer == 2) currentState.duelPlayer2Score + result.rewardAwarded else currentState.duelPlayer2Score
+        val nextPlayer = if (isDuel && !result.isSpecialWord) {
+            if (activePlayer == 1) 2 else 1
+        } else {
+            activePlayer
+        }
+
+        val isStageNowCompleted = currentState.isStageCompleted || result.isStageNowCompleted
+        val feedbackBanner = customBanner ?: when (result.role) {
+            WordRole.SPECIAL -> {
+                if (result.isStageNowCompleted) {
+                    FeedbackBanner.Success(
+                        "آفرین! کلمه ویژه «${result.word}» کشف شد! (+${result.rewardAwarded} سکه) — می‌توانید در همین مرحله بمانید یا به مرحله بعد بروید.",
+                        result.rewardAwarded
+                    )
+                } else {
+                    FeedbackBanner.Success(
+                        "عالی! اولین کلمه ویژه «${result.word}» کشف شد! (+${result.rewardAwarded} سکه) — یک کلمه ویژه دیگر باقی مانده است.",
+                        result.rewardAwarded
+                    )
+                }
+            }
+            WordRole.BONUS -> {
+                FeedbackBanner.Success(
+                    "فوق‌العاده! کلمه بونوس «${result.word}» کشف شد! (+${result.rewardAwarded} سکه)",
+                    result.rewardAwarded
+                )
+            }
+            WordRole.REGULAR -> {
+                FeedbackBanner.Success(
+                    "کلمه «${result.word}» ثبت شد (+${result.rewardAwarded} سکه)",
+                    result.rewardAwarded
+                )
+            }
+        }
+
+        if (result.isStageNowCompleted) {
+            stopTimer()
+        }
+
+        _uiState.update {
+            it.copy(
+                totalScore = newScore,
+                isStageCompleted = isStageNowCompleted,
+                specialWordFound = it.specialWordFound || matchedPrimarySpecial || (result.isSpecialWord && !matchedSecondarySpecial),
+                secondSpecialWordFound = it.secondSpecialWordFound || matchedSecondarySpecial,
+                bonusWordFound = it.bonusWordFound || (result.role == WordRole.BONUS),
+                foundWords = listOf(newFound) + it.foundWords,
+                duelPlayer1Score = nextP1,
+                duelPlayer2Score = nextP2,
+                duelActivePlayer = nextPlayer,
+                feedback = feedbackBanner
+            )
+        }
+        refreshStats()
+    }
+
+    private fun confirmAddPendingWord() {
+        val snapshot = _uiState.value
+        val wordToAdd = snapshot.pendingWordToAdd ?: return
+        val wordLength = snapshot.pendingWordToAddLength.takeIf { it >= GameUiState.MIN_WORD_LENGTH }
+            ?: countVisibleLength(wordToAdd)
+
+        letterEngine.clearSelection()
+        syncLetterState()
+        _uiState.update {
+            it.copy(
+                pendingWordToAdd = null,
+                pendingWordToAddLength = 0
+            )
+        }
+
+        viewModelScope.launch {
+            val targetFileName = AssetPersianDictionaryLoader.fileNameForLength(wordLength)
+            val (stageResult, newDictSize, tempSnapshot) = withContext(Dispatchers.IO) {
+                addWordToTemporarySession(wordLength, wordToAdd)
+                deletionStore.removeDeletedWords(listOf(wordToAdd))
+                masterDictionary.addWord(wordToAdd)
+                lifecycleManager.registerVocabulary(listOf(wordToAdd))
+
+                val discovery = if (currentStageId > 0L && !_uiState.value.isTimeUp) {
+                    stageRepository.addStageWord(
+                        StageWordEntity(
+                            stageId = currentStageId,
+                            normalizedWord = wordToAdd,
+                            wordRole = WordRole.REGULAR
+                        )
+                    )
+                    stageCompletionManager.processWordDiscovery(currentStageId, wordToAdd)
+                } else {
+                    null
+                }
+                Triple(discovery, masterDictionary.size(), snapshotTemporaryWordsByLength())
+            }
+
+            _uiState.update {
+                it.copy(
+                    totalDictionarySize = newDictSize,
+                    temporaryWordsByLength = tempSnapshot
+                )
+            }
+
+            val persianLen = PersianDigits.format(wordLength)
+            if (stageResult is WordDiscoveryInStageResult.WordDiscovered) {
+                val banner = FeedbackBanner.Success(
+                    "کلمه «$wordToAdd» موقتاً به دسته $persianLen حرفی ($targetFileName) اضافه و ثبت شد (+${stageResult.rewardAwarded} سکه)",
+                    stageResult.rewardAwarded
+                )
+                applyWordDiscoveredResult(stageResult, customBanner = banner)
+            } else {
+                _uiState.update {
+                    it.copy(
+                        feedback = FeedbackBanner.Success(
+                            "کلمه «$wordToAdd» موقتاً به دسته $persianLen حرفی ($targetFileName) اضافه شد.",
+                            0L
+                        )
+                    )
+                }
+                refreshStats()
+            }
+        }
+    }
+
+    private fun clearTemporarySessionWords() {
+        val toRemove = currentTemporaryWordsSet()
+        if (toRemove.isEmpty()) return
+        _uiState.update { it.copy(isUpdatingWordBank = true) }
+        viewModelScope.launch {
+            val sortedWords = withContext(Dispatchers.IO) {
+                synchronized(sessionTemporaryWords) {
+                    sessionTemporaryWords.clear()
+                }
+                masterDictionary.removeWords(toRemove)
+                lifecycleManager.deleteWords(toRemove)
+                masterDictionary.getAllWords().sorted()
+            }
+            _uiState.update {
+                it.copy(
+                    wordBankWords = sortedWords,
+                    totalDictionarySize = sortedWords.size,
+                    temporaryWordsByLength = emptyMap(),
+                    isUpdatingWordBank = false
+                )
+            }
+            refreshStats()
+        }
+    }
+
+    private fun addWordToTemporarySession(length: Int, cleanWord: String) {
+        synchronized(sessionTemporaryWords) {
+            sessionTemporaryWords.getOrPut(length) { LinkedHashSet() }.add(cleanWord)
+        }
+    }
+
+    private fun removeWordsFromTemporarySession(words: Collection<String>) {
+        if (words.isEmpty()) return
+        val normalized = words.map { PersianNormalizer.normalize(it) }.toSet()
+        synchronized(sessionTemporaryWords) {
+            val iter = sessionTemporaryWords.entries.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next()
+                entry.value.removeAll(normalized)
+                if (entry.value.isEmpty()) {
+                    iter.remove()
+                }
+            }
+        }
+    }
+
+    private fun currentTemporaryWordsSet(): Set<String> {
+        synchronized(sessionTemporaryWords) {
+            val out = LinkedHashSet<String>()
+            for (set in sessionTemporaryWords.values) {
+                out.addAll(set)
+            }
+            return out
+        }
+    }
+
+    private fun snapshotTemporaryWordsByLength(): Map<Int, List<String>> {
+        synchronized(sessionTemporaryWords) {
+            if (sessionTemporaryWords.isEmpty()) return emptyMap()
+            return sessionTemporaryWords.entries
+                .sortedBy { it.key }
+                .associate { (len, words) -> len to words.toList() }
+        }
+    }
+
+    private fun dismissPendingWordDialog() {
+        letterEngine.clearSelection()
+        syncLetterState()
+        _uiState.update {
+            it.copy(
+                pendingWordToAdd = null,
+                pendingWordToAddLength = 0
+            )
         }
     }
 
@@ -1406,6 +1619,13 @@ private class InMemoryStageRepositoryFallback : StageRepository {
     override suspend fun getLatestUncompletedStage() = stages.values.filterNot { it.isCompleted }.maxByOrNull { it.stageNumber }
     override suspend fun getStageWords(stageId: Long) = words[stageId] ?: emptyList()
     override suspend fun getStageWord(stageId: Long, word: String) = words[stageId]?.firstOrNull { it.normalizedWord == word }
+    override suspend fun addStageWord(stageWord: StageWordEntity) {
+        val list = words.getOrPut(stageWord.stageId) { mutableListOf() }
+        val clean = PersianNormalizer.normalize(stageWord.normalizedWord)
+        if (list.none { it.normalizedWord == clean }) {
+            list.add(stageWord.copy(normalizedWord = clean))
+        }
+    }
 
     override suspend fun markWordDiscovered(stageId: Long, word: String, reward: Long): Boolean {
         val list = words[stageId] ?: return false

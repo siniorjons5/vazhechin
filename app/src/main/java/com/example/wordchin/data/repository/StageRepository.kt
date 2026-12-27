@@ -16,6 +16,7 @@ interface StageRepository {
     suspend fun getLatestUncompletedStage(): StageEntity?
     suspend fun getStageWords(stageId: Long): List<StageWordEntity>
     suspend fun getStageWord(stageId: Long, word: String): StageWordEntity?
+    suspend fun addStageWord(stageWord: StageWordEntity) {}
     suspend fun markWordDiscovered(stageId: Long, word: String, reward: Long): Boolean
     suspend fun updateStageScore(stageId: Long, score: Long)
     suspend fun completeStage(stageId: Long, finalScore: Long)
@@ -43,6 +44,16 @@ class RoomStageRepository(
         }
         stageDao.insertStageWords(wordsWithStageId)
         return stageId
+    }
+
+    override suspend fun addStageWord(stageWord: StageWordEntity) {
+        stageDao.insertStageWords(
+            listOf(
+                stageWord.copy(
+                    normalizedWord = PersianNormalizer.normalize(stageWord.normalizedWord)
+                )
+            )
+        )
     }
 
     override suspend fun getStage(id: Long): StageEntity? = stageDao.getStage(id)

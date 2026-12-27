@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Restore
@@ -73,9 +74,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,7 +110,9 @@ fun WordBankScreen(
     onDeleteWords: (Set<String>) -> Unit,
     onRestoreAll: () -> Unit,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    temporaryWordsByLength: Map<Int, List<String>> = emptyMap(),
+    onClearTemporaryWords: () -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     // 0 = all, 2..5 = exact visible length, 6 = 6+
@@ -118,9 +123,12 @@ fun WordBankScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val clipboardManager = LocalClipboardManager.current
 
     val deletedSnackbarTemplate = stringResource(R.string.word_bank_deleted_snackbar_format)
     val restoredSnackbarText = stringResource(R.string.word_bank_restored_snackbar)
+    val tempCopiedTemplate = stringResource(R.string.word_bank_temporary_copied_format)
+    val tempClearedText = stringResource(R.string.word_bank_temporary_cleared_snackbar)
 
     // Filter off the main thread so large custom word banks remain responsive while typing
     val filteredWords by produceState(
@@ -501,6 +509,28 @@ fun WordBankScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                if (temporaryWordsByLength.isNotEmpty()) {
+                                    item(key = "temporary_words_summary") {
+                                        TemporaryWordsSummaryCard(
+                                            temporaryWordsByLength = temporaryWordsByLength,
+                                            onCopyLengthGroup = { len, groupWords ->
+                                                val fileName = com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader.fileNameForLength(len)
+                                                clipboardManager.setText(AnnotatedString(groupWords.joinToString("\n")))
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(
+                                                        tempCopiedTemplate.format(PersianDigits.format(len), fileName)
+                                                    )
+                                                }
+                                            },
+                                            onClearAll = {
+                                                onClearTemporaryWords()
+                                                scope.launch {
+                                                    snackbarHostState.showSnackbar(tempClearedText)
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
                                 items(
                                     items = filteredWords,
                                     key = { it }
@@ -747,4 +777,94 @@ private fun countVisibleChars(text: String): Int {
         }
     }
     return count
+}
+
+@Composable
+private fun TemporaryWordsSummaryCard(
+    temporaryWordsByLength: Map<Int, List<String>>,
+    onCopyLengthGroup: (Int, List<String>) -> Unit,
+    onClearAll: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 4.dp)
+            .testTag("temporary_words_summary_card"),
+        shape = RoundedCornerShape(16.dp),
+        color = GoldBright.copy(alpha = 0.14f),
+        border = BorderStroke(1.2.dp, GoldRich.copy(alpha = 0.6f))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.word_bank_temporary_title),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onClearAll,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("clear_temporary_words_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.word_bank_temporary_clear),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = CrimsonMid
+                    )
+                }
+            }
+
+            temporaryWordsByLength.entries.sortedBy { it.key }.forEach { (len, groupWords) ->
+                val fileName = com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader.fileNameForLength(len)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
+                        .border(1.dp, GoldRich.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "${PersianDigits.format(len)} حرفی • $fileName",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = groupWords.joinToString("، "),
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    IconButton(
+                        onClick = { onCopyLengthGroup(len, groupWords) },
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("copy_temp_words_$len")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = stringResource(R.string.word_bank_temporary_copy_desc),
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

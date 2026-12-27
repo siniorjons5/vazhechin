@@ -126,7 +126,12 @@ data class GameUiState(
     // Paid New-Word Skip & Out-of-Coins Continue/Restart State
     val skipWordCostCoins: Long = 2L,
     val showSkipWordConfirmDialog: Boolean = false,
-    val showInsufficientCoinsDialog: Boolean = false
+    val showInsufficientCoinsDialog: Boolean = false,
+
+    // User Prompt to Temporarily Add Unknown Word Categorized by Length (3, 4, 5, ...)
+    val pendingWordToAdd: String? = null,
+    val pendingWordToAddLength: Int = 0,
+    val temporaryWordsByLength: Map<Int, List<String>> = emptyMap()
 ) {
     // Backwards-compatible aliases for legacy references if any
     val currentLevelNumber: Int get() = currentStageNumber.toInt()
@@ -191,6 +196,9 @@ sealed interface GameUiEvent {
     data object OpenWordBank : GameUiEvent
     data class DeleteWords(val words: Set<String>) : GameUiEvent
     data object RestoreDeletedWords : GameUiEvent
+    data object ConfirmAddWordToBank : GameUiEvent
+    data object DismissAddWordToBank : GameUiEvent
+    data object ClearTemporaryWords : GameUiEvent
 
     // Paid New-Word Skip & Continue/Restart Events
     data object RequestSkipWord : GameUiEvent

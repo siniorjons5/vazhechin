@@ -188,6 +188,8 @@ fun WordchinApp(
                     words = uiState.wordBankWords,
                     deletedWordsCount = uiState.deletedWordsCount,
                     isLoading = uiState.isUpdatingWordBank,
+                    temporaryWordsByLength = uiState.temporaryWordsByLength,
+                    onClearTemporaryWords = { viewModel.onEvent(GameUiEvent.ClearTemporaryWords) },
                     onDeleteWords = { words -> viewModel.onEvent(GameUiEvent.DeleteWords(words)) },
                     onRestoreAll = { viewModel.onEvent(GameUiEvent.RestoreDeletedWords) },
                     onBack = { viewModel.onEvent(GameUiEvent.NavigateBack) },
@@ -466,6 +468,17 @@ fun WordchinGameScreen(
         TimeUpDialog(
             onRetry = { viewModel.onEvent(GameUiEvent.RetryTimedTapped) },
             onHome = { viewModel.onEvent(GameUiEvent.GoHome) }
+        )
+    }
+
+    uiState.pendingWordToAdd?.let { candidateWord ->
+        val wordLen = uiState.pendingWordToAddLength.coerceAtLeast(GameUiState.MIN_WORD_LENGTH)
+        AddWordConfirmDialog(
+            word = candidateWord,
+            wordLength = wordLen,
+            targetFileName = com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader.fileNameForLength(wordLen),
+            onConfirm = { viewModel.onEvent(GameUiEvent.ConfirmAddWordToBank) },
+            onDismiss = { viewModel.onEvent(GameUiEvent.DismissAddWordToBank) }
         )
     }
 }
@@ -1082,6 +1095,136 @@ private fun TimeUpDialog(
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = GoldHighlight
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddWordConfirmDialog(
+    word: String,
+    wordLength: Int,
+    targetFileName: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val persianLen = PersianDigits.format(wordLength)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.88f)
+                    .widthIn(max = 390.dp)
+                    .testTag("add_word_confirm_dialog"),
+                shape = RoundedCornerShape(24.dp),
+                color = ParchmentInner,
+                border = BorderStroke(2.5.dp, GoldRich),
+                shadowElevation = 12.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.add_word_dialog_title),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
+                        color = LapisMid,
+                        textAlign = TextAlign.Center
+                    )
+
+                    // Highlighted word pill
+                    Box(
+                        modifier = Modifier
+                            .background(LapisMid.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
+                            .border(1.2.dp, GoldRich.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 20.dp, vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = word,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Black),
+                            color = InkDarkBrown
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(
+                            R.string.add_word_dialog_message_format,
+                            word,
+                            persianLen
+                        ),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 22.sp
+                        ),
+                        color = InkDarkBrown,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(GoldRich.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                            .border(1.dp, GoldRich.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.add_word_dialog_file_format,
+                                targetFileName,
+                                persianLen
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = WalnutDark,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = onConfirm,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("confirm_add_word_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = TurquoiseMid)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.add_word_confirm_button),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                        Button(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("cancel_add_word_button"),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = CrimsonMid)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.add_word_cancel_button),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
             }

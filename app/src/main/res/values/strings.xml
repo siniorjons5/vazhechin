@@ -163,4 +163,16 @@
     <string name="previous_stage_button">برگشت به مرحله قبل</string>
     <string name="special_word_1_title">کلمه ویژه ۱</string>
     <string name="special_word_2_title">کلمه ویژه ۲</string>
+
+    <!-- Add Unknown Word Temporarily Categorized by Per-Length File -->
+    <string name="add_word_dialog_title">افزودن موقت به بانک واژگان</string>
+    <string name="add_word_dialog_message_format">کلمه «%1$s» در بانک واژگان نیست.\nآیا مایلید این کلمه به صورت موقت به دسته %2$s حرفی اضافه شود؟</string>
+    <string name="add_word_dialog_file_format">دسته / فایل متناظر: %1$s (%2$s حرفی)</string>
+    <string name="add_word_confirm_button">تأیید و افزودن موقت</string>
+    <string name="add_word_cancel_button">انصراف</string>
+    <string name="word_bank_temporary_title">کلمات موقت این نشست (به تفکیک فایل)</string>
+    <string name="word_bank_temporary_clear">پاک کردن موقت‌ها</string>
+    <string name="word_bank_temporary_copy_desc">کپی کلمات برای انتقال به فایل</string>
+    <string name="word_bank_temporary_copied_format">کلمات موقت %1$s حرفی (%2$s) کپی شدند</string>
+    <string name="word_bank_temporary_cleared_snackbar">کلمات موقت این نشست پاک شدند</string>
 </resources>

@@ -40,6 +40,9 @@ object AssetPersianDictionaryLoader {
     private const val TAG = "WordchinDictLoader"
     private val LINE_DELIMITERS = charArrayOf(',', ';', '\t', '،', '؛')
 
+    /** Dedicated per-length word bank file name convention (e.g. persian_words_4.txt). */
+    fun fileNameForLength(length: Int): String = "persian_words_${length}.txt"
+
     /**
      * Streams ONLY the dedicated word bank file for a single word length (e.g. 4..8).
      */

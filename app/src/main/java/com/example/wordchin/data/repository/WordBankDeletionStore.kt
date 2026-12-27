@@ -65,6 +65,23 @@ class WordBankDeletionStore(context: Context?) {
     }
 
     @Synchronized
+    fun removeDeletedWords(words: Collection<String>): Int {
+        if (words.isEmpty()) return 0
+        val current = LinkedHashSet(loadDeletedWords())
+        var removed = 0
+        for (raw in words) {
+            val clean = PersianNormalizer.normalize(raw)
+            if (clean.isNotEmpty() && current.remove(clean)) {
+                removed++
+            }
+        }
+        if (removed > 0) {
+            persist(current)
+        }
+        return removed
+    }
+
+    @Synchronized
     fun restoreAll() {
         val target = file
         if (target == null) {
