@@ -41,39 +41,73 @@ class WordDiscoveryEngine(
             PersianNormalizer.normalize(it)
         }.toSet()
 
-        val constructibleWords = mutableListOf<String>()
+        val constructibleSet = LinkedHashSet<String>()
 
         for (word in dictionary.getAllWords()) {
-            val normalized = PersianNormalizer.normalize(word)
+            val normalized = if (needsNormalization(word)) {
+                PersianNormalizer.normalize(word)
+            } else {
+                word
+            }
 
             // 1. Skip if already discovered
             if (normalizedDiscovered.contains(normalized)) {
                 continue
             }
 
-            // Extract visible letters (exclude ZWNJ / whitespace)
-            val visibleChars = normalized.filter { it != PersianNormalizer.ZWNJ && !it.isWhitespace() }
+            // Count visible letters (exclude ZWNJ / whitespace) without allocating a new String
+            var visibleLength = 0
+            for (i in 0 until normalized.length) {
+                val c = normalized[i]
+                if (c != PersianNormalizer.ZWNJ && !c.isWhitespace()) {
+                    visibleLength++
+                }
+            }
 
             // 2. Skip if shorter than 2 letters, or longer than pool when reuse is disabled
-            if (visibleChars.length < 2) {
+            if (visibleLength < 2) {
                 continue
             }
-            if (!allowReuse && visibleChars.length > totalAvailableLetters) {
+            if (!allowReuse && visibleLength > totalAvailableLetters) {
                 continue
             }
 
             // 3. Matching (reuse-capable set check or strict frequency matching)
             val matches = if (allowReuse) {
-                canConstructWithReuse(visibleChars, availableChars)
+                canConstructWithReuse(normalized, availableChars)
             } else {
-                canConstruct(visibleChars, letterFrequency)
+                canConstruct(normalized, letterFrequency)
             }
             if (matches) {
-                constructibleWords.add(normalized)
+                constructibleSet.add(normalized)
             }
         }
 
-        return constructibleWords.distinct()
+        return constructibleSet.toList()
+    }
+
+    private fun needsNormalization(text: String): Boolean {
+        if (text.isEmpty()) return false
+        val first = text[0]
+        val last = text[text.length - 1]
+        if (first.isWhitespace() || first == PersianNormalizer.ZWNJ ||
+            last.isWhitespace() || last == PersianNormalizer.ZWNJ
+        ) {
+            return true
+        }
+        var prevSpaceOrZwnj = false
+        for (i in 0 until text.length) {
+            val c = text[i]
+            if (c == '\u064A' || c == '\u0649' || c == '\u0643' || c == '\u0670' || c in '\u064B'..'\u065F') {
+                return true
+            }
+            val isSpaceOrZwnj = c.isWhitespace() || c == PersianNormalizer.ZWNJ
+            if (isSpaceOrZwnj && prevSpaceOrZwnj) {
+                return true
+            }
+            prevSpaceOrZwnj = isSpaceOrZwnj
+        }
+        return false
     }
 
     /**

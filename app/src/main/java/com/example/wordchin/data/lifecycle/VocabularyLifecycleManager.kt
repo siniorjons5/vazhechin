@@ -15,19 +15,28 @@ class VocabularyLifecycleManager(
 
     /**
      * Seeds or registers master dictionary words into the lifecycle database as AVAILABLE.
+     * Inserts are chunked so very large word banks do not exhaust SQLite bind parameters or memory.
      */
     suspend fun registerVocabulary(words: Collection<String>) {
-        val entities = words.mapNotNull { word ->
+        if (words.isEmpty()) return
+        val batch = ArrayList<WordLifecycleEntity>(SQLITE_BATCH_SIZE)
+        for (word in words) {
             val clean = PersianNormalizer.normalize(word)
             if (clean.length >= 2) {
-                WordLifecycleEntity(
-                    normalizedWord = clean,
-                    status = VocabularyStatus.AVAILABLE
+                batch.add(
+                    WordLifecycleEntity(
+                        normalizedWord = clean,
+                        status = VocabularyStatus.AVAILABLE
+                    )
                 )
-            } else null
+                if (batch.size >= SQLITE_BATCH_SIZE) {
+                    vocabularyDao.insertOrIgnoreWords(batch)
+                    batch.clear()
+                }
+            }
         }
-        if (entities.isNotEmpty()) {
-            vocabularyDao.insertOrIgnoreWords(entities)
+        if (batch.isNotEmpty()) {
+            vocabularyDao.insertOrIgnoreWords(batch)
         }
     }
 
@@ -58,7 +67,9 @@ class VocabularyLifecycleManager(
      */
     suspend fun markWordsActive(levelId: Long, words: List<String>) {
         val clean = words.map { PersianNormalizer.normalize(it) }
-        vocabularyDao.transitionWordsToActive(levelId, clean)
+        for (chunk in clean.chunked(SQLITE_BATCH_SIZE)) {
+            vocabularyDao.transitionWordsToActive(levelId, chunk)
+        }
     }
 
     /**
@@ -66,7 +77,9 @@ class VocabularyLifecycleManager(
      */
     suspend fun markWordsDiscovered(words: List<String>) {
         val clean = words.map { PersianNormalizer.normalize(it) }
-        vocabularyDao.markWordsDiscovered(clean)
+        for (chunk in clean.chunked(SQLITE_BATCH_SIZE)) {
+            vocabularyDao.markWordsDiscovered(chunk)
+        }
     }
 
     /**
@@ -74,5 +87,9 @@ class VocabularyLifecycleManager(
      */
     suspend fun returnActiveWordsToAvailable(levelId: Long): Int {
         return vocabularyDao.returnActiveWordsToAvailable(levelId)
+    }
+
+    companion object {
+        private const val SQLITE_BATCH_SIZE = 500
     }
 }

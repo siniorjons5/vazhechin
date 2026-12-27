@@ -2,6 +2,7 @@ package com.example.wordchin.data.dictionary
 
 import com.example.wordchin.domain.repository.PersianDictionaryRepository
 import com.example.wordchin.domain.validator.PersianNormalizer
+import java.util.Collections
 
 /**
  * Master Persian Dictionary repository implementation.
@@ -18,8 +19,12 @@ class MasterPersianDictionary(
     initialWords: Collection<String> = MASTER_VOCABULARY
 ) : PersianDictionaryRepository {
 
-    private val wordsSet: MutableSet<String> = LinkedHashSet()
-    private val lengthIndex: MutableMap<Int, MutableList<String>> = HashMap()
+    @Volatile
+    private var wordsSet: MutableSet<String> = LinkedHashSet()
+    @Volatile
+    private var readOnlyWordsView: Set<String> = Collections.unmodifiableSet(wordsSet)
+    @Volatile
+    private var lengthIndex: MutableMap<Int, MutableList<String>> = HashMap()
 
     init {
         addAll(initialWords)
@@ -31,12 +36,13 @@ class MasterPersianDictionary(
         return wordsSet.contains(clean)
     }
 
-    override fun getAllWords(): Set<String> = wordsSet.toSet()
+    override fun getAllWords(): Set<String> = readOnlyWordsView
 
     override fun getWordsByLength(length: Int): List<String> {
         return lengthIndex[length]?.toList() ?: emptyList()
     }
 
+    @Synchronized
     override fun addWord(word: String): Boolean {
         val clean = PersianNormalizer.normalize(word)
         if (clean.length < 2) return false
@@ -47,12 +53,35 @@ class MasterPersianDictionary(
         return true
     }
 
+    @Synchronized
     override fun addAll(words: Collection<String>): Int {
         var added = 0
         for (w in words) {
             if (addWord(w)) added++
         }
         return added
+    }
+
+    /**
+     * Atomically replaces all dictionary entries with [words] (already normalized or raw).
+     * Useful when loading a large word bank asynchronously from `assets/persian_words.txt`.
+     */
+    fun replaceAll(words: Collection<String>): Int {
+        val newWords = LinkedHashSet<String>(words.size)
+        val newLengthIndex = HashMap<Int, MutableList<String>>()
+        for (w in words) {
+            val clean = PersianNormalizer.normalize(w)
+            if (clean.length >= 2 && newWords.add(clean)) {
+                newLengthIndex.getOrPut(clean.length) { mutableListOf() }.add(clean)
+            }
+        }
+        val newReadOnly = Collections.unmodifiableSet(newWords)
+        synchronized(this) {
+            wordsSet = newWords
+            lengthIndex = newLengthIndex
+            readOnlyWordsView = newReadOnly
+        }
+        return newWords.size
     }
 
     override fun size(): Int = wordsSet.size

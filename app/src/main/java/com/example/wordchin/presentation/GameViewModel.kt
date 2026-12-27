@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.wordchin.data.db.WordchinDatabase
 import com.example.wordchin.data.db.entity.StageEntity
 import com.example.wordchin.data.db.entity.StageWordEntity
+import com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader
 import com.example.wordchin.data.dictionary.MasterPersianDictionary
 import com.example.wordchin.data.lifecycle.VocabularyLifecycleManager
 import com.example.wordchin.data.repository.InMemorySentenceRepository
@@ -65,7 +66,7 @@ class GameViewModel(
     private val _uiState = MutableStateFlow(
         GameUiState(
             isLoadingStage = true,
-            totalDictionarySize = masterDictionary.getAllWords().size
+            totalDictionarySize = masterDictionary.size()
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
@@ -105,6 +106,10 @@ class GameViewModel(
 
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
+                if (application != null && masterDictionary is MasterPersianDictionary) {
+                    val assetWords = AssetPersianDictionaryLoader.loadFromAssets(application)
+                    masterDictionary.replaceAll(assetWords)
+                }
                 lifecycleManager.registerVocabulary(masterDictionary.getAllWords())
             }
             resumeOrGenerateStage()
@@ -323,7 +328,7 @@ class GameViewModel(
         val discovered = withContext(Dispatchers.IO) {
             lifecycleManager.getDiscoveredWords().size
         }
-        val total = masterDictionary.getAllWords().size
+        val total = masterDictionary.size()
         _uiState.update {
             it.copy(
                 completedStagesCount = completed,

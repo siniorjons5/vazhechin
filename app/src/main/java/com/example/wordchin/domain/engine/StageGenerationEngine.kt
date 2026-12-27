@@ -44,25 +44,21 @@ class StageGenerationEngine(
         require(stageNumber >= 1L) { "Stage number must be at least 1" }
 
         val discoveredWords = lifecycleManager.getDiscoveredWords()
-        val allNormalizedWords = masterDictionary.getAllWords()
-            .map { PersianNormalizer.normalize(it) }
-            .filter { it.length >= 2 }
-            .toSet()
+        val eligibleWords = ArrayList<String>()
+        val specialCandidates = ArrayList<String>()
 
-        val eligibleWords = allNormalizedWords.filterNot { discoveredWords.contains(it) }
+        for (rawWord in masterDictionary.getAllWords()) {
+            val word = if (rawWord.length >= 2) rawWord else continue
+            if (discoveredWords.contains(word)) continue
+            eligibleWords.add(word)
+            val visibleLength = countVisibleChars(word)
+            if (visibleLength in 3..7) {
+                specialCandidates.add(word)
+            }
+        }
 
         // If no eligible words remain, vocabulary is exhausted
-        if (eligibleWords.size < 2) {
-            return StageGenerationResult.VocabularyExhausted
-        }
-
-        // Candidates for Special Word: length between 3 and 7 visible characters
-        val specialCandidates = eligibleWords.filter { word ->
-            val visibleLength = word.filter { it != PersianNormalizer.ZWNJ && !it.isWhitespace() }.length
-            visibleLength in 3..7
-        }
-
-        if (specialCandidates.isEmpty()) {
+        if (eligibleWords.size < 2 || specialCandidates.isEmpty()) {
             return StageGenerationResult.VocabularyExhausted
         }
 
@@ -83,23 +79,15 @@ class StageGenerationEngine(
                 continue
             }
 
-            // 2. Select distinct Bonus Word candidate that can co-exist within targetLetterCount
-            val bonusCandidates = eligibleWords.filter { word ->
-                if (word == candidateSpecialWord) return@filter false
-                val bonusFreq = WordDiscoveryEngine.computeLetterFrequencies(word.asIterable())
-                val combinedCount = if (allowLetterReuse) {
-                    (specialUniqueChars + bonusFreq.keys).size
-                } else {
-                    computeCombinedLetterCount(specialFreq, bonusFreq)
-                }
-                combinedCount in 2..targetLetterCount
-            }
+            // 2. Select distinct Bonus Word candidate (fast random sample first, full scan fallback)
+            val candidateBonusWord = pickBonusCandidate(
+                eligibleWords = eligibleWords,
+                candidateSpecialWord = candidateSpecialWord,
+                specialFreq = specialFreq,
+                specialUniqueChars = specialUniqueChars,
+                targetLetterCount = targetLetterCount
+            ) ?: continue
 
-            if (bonusCandidates.isEmpty()) {
-                continue
-            }
-
-            val candidateBonusWord = bonusCandidates[random.nextInt(bonusCandidates.size)]
             val bonusFreq = WordDiscoveryEngine.computeLetterFrequencies(candidateBonusWord.asIterable())
 
             // 3. Construct guaranteed letter pool
@@ -231,6 +219,59 @@ class StageGenerationEngine(
             result[k] = maxOf(freq1.getOrDefault(k, 0), freq2.getOrDefault(k, 0))
         }
         return result
+    }
+
+    private fun countVisibleChars(word: String): Int {
+        var count = 0
+        for (i in 0 until word.length) {
+            val c = word[i]
+            if (c != PersianNormalizer.ZWNJ && !c.isWhitespace()) {
+                count++
+            }
+        }
+        return count
+    }
+
+    private fun pickBonusCandidate(
+        eligibleWords: List<String>,
+        candidateSpecialWord: String,
+        specialFreq: Map<Char, Int>,
+        specialUniqueChars: Set<Char>,
+        targetLetterCount: Int
+    ): String? {
+        val sampleLimit = minOf(250, eligibleWords.size)
+        for (i in 0 until sampleLimit) {
+            val candidate = eligibleWords[random.nextInt(eligibleWords.size)]
+            if (isEligibleBonusCandidate(candidate, candidateSpecialWord, specialFreq, specialUniqueChars, targetLetterCount)) {
+                return candidate
+            }
+        }
+        val fallback = eligibleWords.filter { word ->
+            isEligibleBonusCandidate(word, candidateSpecialWord, specialFreq, specialUniqueChars, targetLetterCount)
+        }
+        if (fallback.isEmpty()) return null
+        return fallback[random.nextInt(fallback.size)]
+    }
+
+    private fun isEligibleBonusCandidate(
+        word: String,
+        candidateSpecialWord: String,
+        specialFreq: Map<Char, Int>,
+        specialUniqueChars: Set<Char>,
+        targetLetterCount: Int
+    ): Boolean {
+        if (word == candidateSpecialWord) return false
+        val bonusFreq = WordDiscoveryEngine.computeLetterFrequencies(word.asIterable())
+        val combinedCount = if (allowLetterReuse) {
+            var uniqueCount = specialUniqueChars.size
+            for (c in bonusFreq.keys) {
+                if (!specialUniqueChars.contains(c)) uniqueCount++
+            }
+            uniqueCount
+        } else {
+            computeCombinedLetterCount(specialFreq, bonusFreq)
+        }
+        return combinedCount in 2..targetLetterCount
     }
 
     private fun computeCombinedLetterCount(
