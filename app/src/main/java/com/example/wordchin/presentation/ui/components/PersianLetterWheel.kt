@@ -110,11 +110,13 @@ private const val TOTAL_WHEEL_SLOTS = 8               // Every stage wheel alway
 private const val IDLE_NUDGE_INTERVAL_SEC = 10.0f    // Gentle nudge every 10 seconds when idle
 private const val IDLE_NUDGE_DURATION_SEC = 0.85f    // Smooth cubic ease duration
 private const val IDLE_NUDGE_ANGLE_RAD = 0.38f       // Small ~22-degree nudge
-private const val FLING_THRESHOLD_RAD = 9.0f         // Above this, tiles fly outward
-private const val MAX_SPIN_SPEED_RAD = 26.0f         // Maximum spinner speed
-private const val SPIN_FRICTION_PER_SEC = 1.25f      // Smooth fidget-spinner coast decay
-private const val SCATTER_DAMPING_PER_SEC = 4.0f     // Flying tile air resistance
-private const val REGRAB_SPIN_SPEED_RAD = 2.2f       // Below this speed, flung tiles settle nicely
+private const val FLING_THRESHOLD_RAD = 9.0f         // Unused; tiles stay permanently docked in wheel
+private const val MAX_SPIN_SPEED_RAD = 28.0f         // Maximum spinner speed
+private const val CENTER_TAP_SPIN_SPEED_RAD = 16.5f  // Crisp fidget-spinner launch speed on center tap
+private const val CENTER_TAP_BOOST_RAD = 7.5f        // Extra boost per repeated center tap while spinning
+private const val SPIN_FRICTION_PER_SEC = 1.1f       // Smooth fidget-spinner coast decay
+private const val SCATTER_DAMPING_PER_SEC = 4.0f     // Unused; kept for constant compatibility
+private const val REGRAB_SPIN_SPEED_RAD = 2.2f       // Below this speed, wheel is nearly at rest
 
 /**
  * Interactive 8-slot Persian gem-inlaid wooden spinner wheel supporting up to 8 reusable letters.
@@ -153,6 +155,7 @@ fun PersianLetterWheel(
     var nudgeElapsedSec by remember { mutableFloatStateOf(-1f) }
     var nudgeStartAngleRad by remember { mutableFloatStateOf(0f) }
     var nudgeDirection by remember { mutableFloatStateOf(1f) }
+    var centerTapDirection by remember { mutableFloatStateOf(1f) }
 
     // Synchronize physics state list whenever the stage's letter pool changes
     LaunchedEffect(letterIdsKey) {
@@ -345,6 +348,9 @@ fun PersianLetterWheel(
                             return@awaitEachGesture
                         }
 
+                        val isCenterHubDown = pressedDocked == null && distDown <= outerPx * 0.42f
+                        val preDownVelocity = angularVelocity
+
                         // Brake spinner immediately when grabbed/held (like a fidget spinner)
                         idleElapsedSec = 0f
                         nudgeElapsedSec = -1f
@@ -372,6 +378,24 @@ fun PersianLetterWheel(
                                 if (wasQuickTapCandidate && pressedDocked != null && latestEnabled) {
                                     // Clean tap on a docked letter pad!
                                     latestOnLetterClick(pressedDocked.id)
+                                } else if (isCenterHubDown && totalMoveDist <= touchSlop) {
+                                    // Clicking/tapping the center hub launches or boosts the fidget-spinner spin!
+                                    val spinDir = when {
+                                        abs(preDownVelocity) > 0.6f -> sign(preDownVelocity)
+                                        else -> {
+                                            val dir = centerTapDirection
+                                            centerTapDirection = -dir
+                                            dir
+                                        }
+                                    }
+                                    val nextSpeed = if (abs(preDownVelocity) > 1.2f) {
+                                        (abs(preDownVelocity) + CENTER_TAP_BOOST_RAD)
+                                            .coerceAtMost(MAX_SPIN_SPEED_RAD)
+                                    } else {
+                                        CENTER_TAP_SPIN_SPEED_RAD
+                                    }
+                                    angularVelocity = spinDir * nextSpeed
+                                    isHoldingWheel = false
                                 } else if (isSpinDragging) {
                                     val idleMs = change.uptimeMillis - lastMoveTimeMs
                                     angularVelocity = if (idleMs > 90L) {
@@ -407,7 +431,7 @@ fun PersianLetterWheel(
                                 val dtSec = ((change.uptimeMillis - prevTimeMs).coerceAtLeast(1L)) / 1000f
 
                                 // Support spinning smoothly even from close to the center hub!
-                                if (curDist > 12f) {
+                                if (curDist > 6f) {
                                     val curAngle = atan2(curRel.y, curRel.x)
                                     val deltaAngle = shortestAngleDelta(prevAngle, curAngle)
                                     wheelAngleRad = wrapAngle(wheelAngleRad + deltaAngle)
