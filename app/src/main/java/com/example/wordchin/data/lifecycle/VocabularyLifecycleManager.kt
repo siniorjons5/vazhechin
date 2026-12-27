@@ -89,6 +89,26 @@ class VocabularyLifecycleManager(
         return vocabularyDao.returnActiveWordsToAvailable(levelId)
     }
 
+    /**
+     * Permanently removes user-deleted words from the lifecycle database in safe SQLite chunks.
+     */
+    suspend fun deleteWords(words: Collection<String>): Int {
+        if (words.isEmpty()) return 0
+        val clean = words.map { PersianNormalizer.normalize(it) }.filter { it.isNotEmpty() }
+        var totalRemoved = 0
+        for (chunk in clean.chunked(SQLITE_BATCH_SIZE)) {
+            totalRemoved += vocabularyDao.deleteWords(chunk)
+        }
+        return totalRemoved
+    }
+
+    /**
+     * Resets all vocabulary word statuses back to AVAILABLE when restarting the game from zero.
+     */
+    suspend fun resetAllWordsToAvailable(): Int {
+        return vocabularyDao.resetAllWordsToAvailable()
+    }
+
     companion object {
         private const val SQLITE_BATCH_SIZE = 500
     }

@@ -84,6 +84,38 @@ class MasterPersianDictionary(
         return newWords.size
     }
 
+    override fun removeWords(words: Collection<String>): Int {
+        if (words.isEmpty()) return 0
+        val toRemove = HashSet<String>(words.size)
+        for (raw in words) {
+            val clean = PersianNormalizer.normalize(raw)
+            if (clean.isNotEmpty()) {
+                toRemove.add(clean)
+            }
+        }
+        if (toRemove.isEmpty()) return 0
+
+        synchronized(this) {
+            val newWords = LinkedHashSet<String>(wordsSet.size)
+            val newLengthIndex = HashMap<Int, MutableList<String>>()
+            var removed = 0
+            for (word in wordsSet) {
+                if (toRemove.contains(word)) {
+                    removed++
+                } else {
+                    newWords.add(word)
+                    newLengthIndex.getOrPut(word.length) { mutableListOf() }.add(word)
+                }
+            }
+            if (removed > 0) {
+                wordsSet = newWords
+                lengthIndex = newLengthIndex
+                readOnlyWordsView = Collections.unmodifiableSet(newWords)
+            }
+            return removed
+        }
+    }
+
     override fun size(): Int = wordsSet.size
 
     companion object {

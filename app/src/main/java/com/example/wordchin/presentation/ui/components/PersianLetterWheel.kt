@@ -38,16 +38,21 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,6 +62,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
@@ -74,7 +80,10 @@ import com.example.ui.theme.TurquoiseMid
 import com.example.ui.theme.WalnutDark
 import com.example.ui.theme.WalnutLight
 import com.example.ui.theme.WalnutMid
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.wordchin.presentation.UiLetter
+import com.example.wordchin.presentation.ui.theme.WheelSkinRegistry
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -97,8 +106,10 @@ private class WheelTilePhysics(
     var velY by mutableFloatStateOf(0f)
 }
 
-private const val AUTO_SPIN_SPEED_RAD = 0.18f        // Gentle idle rotation
-private const val NIGHT_AUTO_SPIN_SPEED_RAD = 0.10f  // Even calmer idle rotation at night
+private const val TOTAL_WHEEL_SLOTS = 8               // Every stage wheel always has exactly 8 slots
+private const val IDLE_NUDGE_INTERVAL_SEC = 10.0f    // Gentle nudge every 10 seconds when idle
+private const val IDLE_NUDGE_DURATION_SEC = 0.85f    // Smooth cubic ease duration
+private const val IDLE_NUDGE_ANGLE_RAD = 0.38f       // Small ~22-degree nudge
 private const val FLING_THRESHOLD_RAD = 9.0f         // Above this, tiles fly outward
 private const val MAX_SPIN_SPEED_RAD = 26.0f         // Maximum spinner speed
 private const val SPIN_FRICTION_PER_SEC = 1.25f      // Smooth fidget-spinner coast decay
@@ -106,14 +117,15 @@ private const val SCATTER_DAMPING_PER_SEC = 4.0f     // Flying tile air resistan
 private const val REGRAB_SPIN_SPEED_RAD = 2.2f       // Below this speed, flung tiles settle nicely
 
 /**
- * Interactive Persian wooden spinner wheel supporting 5 to 8 reusable letters.
+ * Interactive 8-slot Persian gem-inlaid wooden spinner wheel supporting up to 8 reusable letters.
  *
  * Features:
- * - Always gently auto-rotates at a calm speed when idle.
- * - Can be grabbed/stopped or spun rapidly from anywhere on the wheel or the center hub (like a fidget spinner).
+ * - Uses only the 6 user-provided 8-slot wooden wheels (no classic fallback wheel).
+ * - Fills empty slots (< 8 unique letters) with real precious gemstone sprites locked to the wheel.
+ * - Rests calmly and performs only a gentle, subtle nudge every 10 seconds when idle.
+ * - Can be grabbed/stopped or spun rapidly from anywhere on the wheel or center hub.
  * - Above a speed threshold, centrifugal force flings letter tiles outward around the wheel.
- * - Once slowed or held still, flung tiles can be dragged back anywhere inside the wheel ring
- *   (no need to return to their original slot).
+ * - Once slowed or held still, flung tiles can be dragged back anywhere inside the wheel ring.
  * - Letter glyphs remain upright at all rotation angles for effortless Persian readability.
  * - NO selection order numbers displayed on or next to letters.
  */
@@ -123,57 +135,63 @@ fun PersianLetterWheel(
     onLetterClick: (String) -> Unit,
     enabled: Boolean = true,
     isNightMode: Boolean = false,
+    wheelSkinId: Int = WheelSkinRegistry.DEFAULT_SKIN_ID,
     modifier: Modifier = Modifier
 ) {
     val latestOnLetterClick by rememberUpdatedState(onLetterClick)
     val latestEnabled by rememberUpdatedState(enabled)
-    val idleSpinSpeed = if (isNightMode) NIGHT_AUTO_SPIN_SPEED_RAD else AUTO_SPIN_SPEED_RAD
-    val latestIdleSpinSpeed by rememberUpdatedState(idleSpinSpeed)
+    val wheelSkin = remember(wheelSkinId) { WheelSkinRegistry.optionFor(wheelSkinId) }
     val letterIdsKey = remember(letters) { letters.map { it.id } }
     val density = LocalDensity.current
     val touchSlop = LocalViewConfiguration.current.touchSlop
 
     val tileStates = remember { mutableStateListOf<WheelTilePhysics>() }
     var wheelAngleRad by remember { mutableFloatStateOf(0f) }
-    var angularVelocity by remember { mutableFloatStateOf(AUTO_SPIN_SPEED_RAD) }
+    var angularVelocity by remember { mutableFloatStateOf(0f) }
     var isHoldingWheel by remember { mutableStateOf(false) }
     var draggingTileId by remember { mutableStateOf<String?>(null) }
+    var idleElapsedSec by remember { mutableFloatStateOf(0f) }
+    var nudgeElapsedSec by remember { mutableFloatStateOf(-1f) }
+    var nudgeStartAngleRad by remember { mutableFloatStateOf(0f) }
+    var nudgeDirection by remember { mutableFloatStateOf(1f) }
 
     // Synchronize physics state list whenever the stage's letter pool changes
     LaunchedEffect(letterIdsKey) {
-        val count = letters.size.coerceAtLeast(1)
         tileStates.clear()
-        letters.forEachIndexed { idx, letter ->
-            val angle = ((idx * 2.0 * PI / count) - PI / 2.0).toFloat()
+        letters.take(TOTAL_WHEEL_SLOTS).forEachIndexed { idx, letter ->
+            val angle = ((idx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
             tileStates.add(WheelTilePhysics(letter.id, angle))
         }
         wheelAngleRad = 0f
-        angularVelocity = AUTO_SPIN_SPEED_RAD
+        angularVelocity = 0f
         isHoldingWheel = false
         draggingTileId = null
+        idleElapsedSec = 0f
+        nudgeElapsedSec = -1f
+        nudgeDirection = 1f
     }
 
     val anyDetached = tileStates.any { it.isDetached }
 
     BoxWithConstraints(
-        modifier = modifier.zIndex(if (anyDetached || draggingTileId != null) 12f else 2f),
+        modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        val wheelSize = min(maxWidth, maxHeight).coerceIn(196.dp, 260.dp)
-        val count = letters.size.coerceAtLeast(1)
-        val padSize = when {
-            count <= 6 -> 58.dp
-            count == 7 -> 52.dp
-            else -> 48.dp
-        }
-        val orbitRadius = (wheelSize / 2f) - (padSize / 2f) - 10.dp
+        // Reserve ~68dp on each side for the Hint & System Clock badges while keeping the full Box touchable
+        val availableCenterWidth = (maxWidth - 136.dp).coerceAtLeast(180.dp)
+        val wheelSize = min(availableCenterWidth, maxHeight - 8.dp).coerceIn(184.dp, 276.dp)
+        // Measured from the 6 new 8-slot wheel skins:
+        // center of each built-in cream wooden pad = 0.666 * outerR, diameter = 0.171 * wheelSize
+        val builtInPadDiameter = (wheelSize * 0.171f).coerceIn(32.dp, 48.dp)
+        val padSize = builtInPadDiameter.coerceAtLeast(48.dp)
+        val orbitRadius = (wheelSize / 2f) * 0.666f
         val outerPx = with(density) { (wheelSize / 2f).toPx() }
         val orbitPx = with(density) { orbitRadius.toPx() }
         val padPx = with(density) { padSize.toPx() }
 
-        // Keep scattered tiles visibly around the wheel without going off-screen
-        val scatterMaxX = with(density) { ((wheelSize / 2f) + 64.dp).toPx() }
-        val scatterMaxY = with(density) { ((wheelSize / 2f) + 62.dp).toPx() }
+        // Keep scattered tiles visibly and touchably strictly inside this full-area Box
+        val scatterMaxX = with(density) { ((maxWidth / 2f) - (padSize / 2f) - 4.dp).coerceAtLeast(wheelSize / 2f).toPx() }
+        val scatterMaxY = with(density) { ((maxHeight / 2f) - (padSize / 2f) - 4.dp).coerceAtLeast(wheelSize / 2f).toPx() }
 
         // Continuous physics loop: gentle auto-spin, inertial coasting, centrifugal fling
         LaunchedEffect(letterIdsKey, orbitPx, scatterMaxX, scatterMaxY) {
@@ -187,28 +205,49 @@ fun PersianLetterWheel(
 
                 if (!isHoldingWheel) {
                     val omegaAbs = abs(angularVelocity)
-                    if (hasDetached) {
-                        // Coast smoothly to a stop so the user can calmly drag tiles back in
-                        if (omegaAbs > 0.03f) {
-                            angularVelocity *= exp(-SPIN_FRICTION_PER_SEC * dt)
-                        } else {
+                    if (omegaAbs > 0.03f) {
+                        // Coast smoothly to a complete stop after a manual flick
+                        nudgeElapsedSec = -1f
+                        idleElapsedSec = 0f
+                        angularVelocity *= exp(-SPIN_FRICTION_PER_SEC * dt)
+                        if (abs(angularVelocity) <= 0.03f) {
                             angularVelocity = 0f
                         }
-                    } else if (omegaAbs > latestIdleSpinSpeed + 0.04f) {
-                        // Decelerate from a manual flick back down to the calm auto-spin speed
-                        val dir = sign(angularVelocity)
-                        val decayed = omegaAbs * exp(-SPIN_FRICTION_PER_SEC * dt)
-                        angularVelocity = if (decayed < latestIdleSpinSpeed) {
-                            dir * latestIdleSpinSpeed
-                        } else {
-                            dir * decayed
-                        }
+                        wheelAngleRad = wrapAngle(wheelAngleRad + angularVelocity * dt)
                     } else {
-                        // Steady gentle auto-rotation
-                        val targetDir = if (angularVelocity < -0.01f) -1f else 1f
-                        angularVelocity = targetDir * latestIdleSpinSpeed
+                        angularVelocity = 0f
+                        if (hasDetached) {
+                            nudgeElapsedSec = -1f
+                            idleElapsedSec = 0f
+                        } else if (nudgeElapsedSec >= 0f) {
+                            // Animate gentle small nudge using smooth cubic ease-in-out
+                            nudgeElapsedSec += dt
+                            val progress = (nudgeElapsedSec / IDLE_NUDGE_DURATION_SEC).coerceIn(0f, 1f)
+                            val eased = if (progress < 0.5f) {
+                                4f * progress * progress * progress
+                            } else {
+                                val f = -2f * progress + 2f
+                                1f - (f * f * f) / 2f
+                            }
+                            wheelAngleRad = wrapAngle(nudgeStartAngleRad + nudgeDirection * IDLE_NUDGE_ANGLE_RAD * eased)
+                            if (progress >= 1f) {
+                                nudgeElapsedSec = -1f
+                                idleElapsedSec = 0f
+                            }
+                        } else {
+                            // Rest calmly for 10 seconds before the next subtle nudge
+                            idleElapsedSec += dt
+                            if (idleElapsedSec >= IDLE_NUDGE_INTERVAL_SEC) {
+                                idleElapsedSec = 0f
+                                nudgeElapsedSec = 0f
+                                nudgeStartAngleRad = wheelAngleRad
+                                nudgeDirection = if (nudgeDirection >= 0f) 1f else -1f
+                            }
+                        }
                     }
-                    wheelAngleRad = wrapAngle(wheelAngleRad + angularVelocity * dt)
+                } else {
+                    idleElapsedSec = 0f
+                    nudgeElapsedSec = -1f
                 }
 
                 // Trigger centrifugal fling when spun faster than threshold
@@ -352,6 +391,8 @@ fun PersianLetterWheel(
                         }
 
                         // Brake spinner immediately when grabbed/held (like a fidget spinner)
+                        idleElapsedSec = 0f
+                        nudgeElapsedSec = -1f
                         var isSpinDragging = pressedDocked == null
                         if (isSpinDragging) {
                             isHoldingWheel = true
@@ -430,147 +471,54 @@ fun PersianLetterWheel(
                 },
             contentAlignment = Alignment.Center
         ) {
-            // Rotating wooden wheel base, inlays, star, and center spinner hub
-            val rotationDegrees = (wheelAngleRad * 180.0 / PI).toFloat()
-            Canvas(modifier = Modifier.size(wheelSize)) {
+            // Rotating 8-slot gem-inlaid wooden wheel base.
+            // Drawn inside a single Canvas at zIndex 0f; wheelAngleRad is read in draw phase to stay locked 1:1 with letters & gems.
+            val skinDrawable = wheelSkin.drawableRes
+            val context = LocalContext.current
+            val skinBitmap = remember(context, skinDrawable) {
+                ImageBitmap.imageResource(res = context.resources, id = skinDrawable)
+            }
+            Canvas(
+                modifier = Modifier
+                    .size(wheelSize)
+                    .zIndex(0f)
+            ) {
+                val rotationDegrees = (wheelAngleRad * 180.0 / PI).toFloat()
                 val center = Offset(size.width / 2f, size.height / 2f)
                 val outerR = size.minDimension / 2f
+                val drawDiameter = (outerR * 2f).roundToInt().coerceAtLeast(1)
+                val dstOffset = IntOffset(
+                    ((size.width - drawDiameter) / 2f).roundToInt(),
+                    ((size.height - drawDiameter) / 2f).roundToInt()
+                )
+                val dstSize = IntSize(drawDiameter, drawDiameter)
 
-                // Static drop shadow rim underneath the spinning wheel
+                // Subtle static drop shadow rim underneath the spinning wheel
                 drawCircle(
-                    color = WalnutDark.copy(alpha = 0.25f),
-                    radius = outerR,
+                    color = WalnutDark.copy(alpha = 0.28f),
+                    radius = outerR - 1.dp.toPx(),
                     center = Offset(center.x, center.y + 3.dp.toPx())
                 )
 
-                // Rotate the wheel body, inlays, star, and spinner hub ticks together
-                rotate(degrees = rotationDegrees, pivot = center) {
-                    // Main walnut base
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(WalnutLight, WalnutMid, WalnutDark),
-                            center = Offset(center.x - outerR * 0.2f, center.y - outerR * 0.2f),
-                            radius = outerR * 1.15f
-                        ),
-                        radius = outerR - 1.dp.toPx(),
-                        center = center
-                    )
-
-                    // Subtle carved inner ring groove
-                    drawCircle(
-                        color = WalnutDark.copy(alpha = 0.55f),
-                        radius = outerR - 5.dp.toPx(),
-                        center = center,
-                        style = Stroke(width = 2.dp.toPx())
-                    )
-                    drawCircle(
-                        color = GoldRich.copy(alpha = 0.55f),
-                        radius = outerR - 2.dp.toPx(),
-                        center = center,
-                        style = Stroke(width = 1.5.dp.toPx())
-                    )
-
-                    // Decorative turquoise diamond inlays between letter slots
-                    for (i in 0 until count) {
-                        val midAngle = ((i + 0.5) * 2.0 * PI / count) - PI / 2.0
-                        val inlayR = outerR - 11.dp.toPx()
-                        val ix = center.x + (inlayR * cos(midAngle)).toFloat()
-                        val iy = center.y + (inlayR * sin(midAngle)).toFloat()
-                        val diamondPath = Path().apply {
-                            val dr = 4.5.dp.toPx()
-                            moveTo(ix, iy - dr)
-                            lineTo(ix + dr, iy)
-                            lineTo(ix, iy + dr)
-                            lineTo(ix - dr, iy)
-                            close()
-                        }
-                        drawPath(diamondPath, color = GoldRich.copy(alpha = 0.8f))
-                        drawPath(
-                            Path().apply {
-                                val dr = 2.8.dp.toPx()
-                                moveTo(ix, iy - dr)
-                                lineTo(ix + dr, iy)
-                                lineTo(ix, iy + dr)
-                                lineTo(ix - dr, iy)
-                                close()
-                            },
-                            color = TurquoiseMid
-                        )
-                    }
-
-                    // Persian turquoise star surrounding the center spinner hub
-                    val starPoints = count * 2
-                    val starOuterR = outerR * 0.44f
-                    val starInnerR = outerR * 0.30f
-                    val starPath = Path()
-                    for (i in 0 until starPoints * 2) {
-                        val angle = (i * PI / starPoints) - PI / 2.0
-                        val r = if (i % 2 == 0) starOuterR else starInnerR
-                        val sx = center.x + (r * cos(angle)).toFloat()
-                        val sy = center.y + (r * sin(angle)).toFloat()
-                        if (i == 0) starPath.moveTo(sx, sy) else starPath.lineTo(sx, sy)
-                    }
-                    starPath.close()
-                    drawPath(
-                        path = starPath,
-                        brush = Brush.radialGradient(
-                            colors = listOf(TurquoiseLight, TurquoiseMid, TurquoiseDeep),
-                            center = center,
-                            radius = starOuterR
+                val circleClipPath = Path().apply {
+                    addOval(
+                        androidx.compose.ui.geometry.Rect(
+                            left = center.x - outerR,
+                            top = center.y - outerR,
+                            right = center.x + outerR,
+                            bottom = center.y + outerR
                         )
                     )
-                    drawPath(
-                        path = starPath,
-                        color = GoldBright.copy(alpha = 0.85f),
-                        style = Stroke(width = 1.6.dp.toPx())
-                    )
-
-                    // Inner wooden spinner hub medallion
-                    val medallionR = outerR * 0.27f
-                    drawCircle(
-                        color = WalnutDark,
-                        radius = medallionR + 2.dp.toPx(),
-                        center = center
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(WalnutLight, WalnutMid, WalnutDark),
-                            center = Offset(center.x - medallionR * 0.25f, center.y - medallionR * 0.25f),
-                            radius = medallionR * 1.3f
-                        ),
-                        radius = medallionR,
-                        center = center
-                    )
-                    // Subtle radial gold spokes so hub spinning is unmistakably tactile
-                    for (k in 0 until 6) {
-                        val spokeAngle = k * PI / 3.0
-                        val r1 = medallionR * 0.32f
-                        val r2 = medallionR * 0.78f
-                        drawLine(
-                            color = GoldBright.copy(alpha = 0.38f),
-                            start = Offset(
-                                center.x + (r1 * cos(spokeAngle)).toFloat(),
-                                center.y + (r1 * sin(spokeAngle)).toFloat()
-                            ),
-                            end = Offset(
-                                center.x + (r2 * cos(spokeAngle)).toFloat(),
-                                center.y + (r2 * sin(spokeAngle)).toFloat()
-                            ),
-                            strokeWidth = 1.8.dp.toPx()
+                }
+                clipPath(circleClipPath) {
+                    rotate(degrees = rotationDegrees, pivot = center) {
+                        drawImage(
+                            image = skinBitmap,
+                            dstOffset = dstOffset,
+                            dstSize = dstSize,
+                            filterQuality = FilterQuality.Medium
                         )
                     }
-                    // Center spinner cap dot
-                    drawCircle(
-                        color = GoldBright.copy(alpha = 0.75f),
-                        radius = medallionR * 0.16f,
-                        center = center
-                    )
-                    drawCircle(
-                        color = GoldBright.copy(alpha = 0.7f),
-                        radius = medallionR,
-                        center = center,
-                        style = Stroke(width = 1.5.dp.toPx())
-                    )
                 }
 
                 // Gentle pulsing drop-zone ring when tiles have been flung outside
@@ -588,41 +536,77 @@ fun PersianLetterWheel(
                 }
             }
 
-            // Letter pads (docked tiles orbit with the wheel; flung tiles rest/drag freely around it)
-            letters.forEachIndexed { idx, letter ->
-                val physics = tileStates.getOrNull(idx)
-                val xPx: Float
-                val yPx: Float
-                val isDetached = physics?.isDetached == true
-                val isBeingDragged = draggingTileId == letter.id
-
-                if (physics != null && physics.isDetached) {
-                    xPx = physics.freeX
-                    yPx = physics.freeY
-                } else {
-                    val angle = if (physics != null) {
-                        wheelAngleRad + physics.localAngle
-                    } else {
-                        ((idx * 2.0 * PI / count) - PI / 2.0).toFloat() + wheelAngleRad
+            // Dedicated top overlay Box guarantees letters & real gemstones always render above the wheel
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(10f),
+                contentAlignment = Alignment.Center
+            ) {
+                val activeLetters = letters.take(TOTAL_WHEEL_SLOTS)
+                val stageGemDrawables = remember(letterIdsKey) {
+                    val gems = WheelSkinRegistry.GEMSTONE_DRAWABLES
+                    val seed = kotlin.math.abs(letterIdsKey.joinToString("").hashCode())
+                    val picked = mutableListOf<Int>()
+                    var idx = seed % gems.size
+                    repeat(TOTAL_WHEEL_SLOTS) { step ->
+                        picked.add(gems[(idx + step * 3) % gems.size])
                     }
-                    xPx = orbitPx * cos(angle)
-                    yPx = orbitPx * sin(angle)
+                    picked
                 }
 
-                WheelLetterPad(
-                    letter = letter,
-                    padSizeDp = padSize,
-                    isDetached = isDetached,
-                    isBeingDragged = isBeingDragged,
-                    enabled = enabled && !isDetached,
-                    isNightMode = isNightMode,
-                    onAccessibleClick = { latestOnLetterClick(letter.id) },
-                    modifier = Modifier
-                        .zIndex(if (isBeingDragged) 20f else if (isDetached) 10f else 1f)
-                        .offset {
-                            IntOffset(xPx.roundToInt(), yPx.roundToInt())
-                        }
-                )
+                // Fill leftover empty slots (< 8 unique letters) with real precious gemstone sprites
+                if (activeLetters.size < TOTAL_WHEEL_SLOTS) {
+                    for (slotIdx in activeLetters.size until TOTAL_WHEEL_SLOTS) {
+                        val slotBaseAngle = ((slotIdx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
+                        val gemRes = stageGemDrawables[slotIdx % stageGemDrawables.size]
+                        WheelGemstoneFiller(
+                            gemDrawableRes = gemRes,
+                            gemSizeDp = (builtInPadDiameter * 0.88f).coerceIn(28.dp, 42.dp),
+                            modifier = Modifier
+                                .zIndex(0.5f)
+                                .graphicsLayer {
+                                    val angle = wheelAngleRad + slotBaseAngle
+                                    translationX = orbitPx * cos(angle)
+                                    translationY = orbitPx * sin(angle)
+                                }
+                        )
+                    }
+                }
+
+                // Letter pads (sub-pixel GPU translation reads wheelAngleRad in draw/layer phase -> zero spin lag!)
+                activeLetters.forEachIndexed { idx, letter ->
+                    val physics = tileStates.getOrNull(idx)
+                    val isDetached = physics?.isDetached == true
+                    val isBeingDragged = draggingTileId == letter.id
+                    val useBuiltInPad = !isDetached
+
+                    WheelLetterPad(
+                        letter = letter,
+                        padSizeDp = builtInPadDiameter,
+                        isDetached = isDetached,
+                        isBeingDragged = isBeingDragged,
+                        useBuiltInPad = useBuiltInPad,
+                        enabled = enabled && !isDetached,
+                        isNightMode = isNightMode,
+                        onAccessibleClick = { latestOnLetterClick(letter.id) },
+                        modifier = Modifier
+                            .zIndex(if (isBeingDragged) 20f else if (isDetached) 10f else 1f)
+                            .graphicsLayer {
+                                val currentPhysics = tileStates.getOrNull(idx)
+                                if (currentPhysics != null && currentPhysics.isDetached) {
+                                    translationX = currentPhysics.freeX
+                                    translationY = currentPhysics.freeY
+                                } else {
+                                    val baseAngle = currentPhysics?.localAngle
+                                        ?: ((idx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
+                                    val angle = wheelAngleRad + baseAngle
+                                    translationX = orbitPx * cos(angle)
+                                    translationY = orbitPx * sin(angle)
+                                }
+                            }
+                    )
+                }
             }
         }
     }
@@ -646,6 +630,7 @@ private fun WheelLetterPad(
     padSizeDp: Dp,
     isDetached: Boolean,
     isBeingDragged: Boolean,
+    useBuiltInPad: Boolean = false,
     enabled: Boolean,
     isNightMode: Boolean = false,
     onAccessibleClick: () -> Unit,
@@ -654,7 +639,7 @@ private fun WheelLetterPad(
     val targetScale = when {
         isBeingDragged -> 1.16f
         isDetached -> 1.04f
-        letter.isSelected -> 1.06f
+        letter.isSelected -> 1.08f
         else -> 1f
     }
     val scale by animateFloatAsState(
@@ -703,49 +688,121 @@ private fun WheelLetterPad(
             }
         }
 
-        // Cream carved wooden pad
+        if (useBuiltInPad) {
+            // Render upright Persian letter directly inside the wheel's built-in cream wooden pad
+            Box(
+                modifier = Modifier
+                    .size(padSizeDp - 4.dp)
+                    .then(
+                        if (letter.isSelected) {
+                            Modifier.border(
+                                width = 2.5.dp,
+                                brush = Brush.verticalGradient(listOf(Color.White, TurquoiseGlow, TurquoiseLight)),
+                                shape = CircleShape
+                            )
+                        } else {
+                            Modifier
+                        }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (drawableRes != null) {
+                    Image(
+                        painter = painterResource(id = drawableRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size((padSizeDp - 14.dp).coerceAtLeast(30.dp))
+                    )
+                } else {
+                    Text(
+                        text = letter.displayString,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 24.sp
+                        ),
+                        color = InkDarkBrown
+                    )
+                }
+            }
+        } else {
+            // Cream carved wooden pad (classic wheel, detached flying tiles, or 5/7/8-letter stages)
+            Box(
+                modifier = Modifier
+                    .size(padSizeDp - 6.dp)
+                    .shadow(
+                        elevation = if (isBeingDragged) 10.dp else if (letter.isSelected || isDetached) 6.dp else 3.dp,
+                        shape = CircleShape,
+                        ambientColor = if (letter.isSelected) TurquoiseGlow else WalnutDark
+                    )
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(CreamPadLight, CreamPadDark)
+                        ),
+                        shape = CircleShape
+                    )
+                    .border(
+                        width = if (letter.isSelected || isBeingDragged) 2.5.dp else 1.8.dp,
+                        brush = if (letter.isSelected) {
+                            Brush.verticalGradient(listOf(Color.White, TurquoiseGlow, TurquoiseLight))
+                        } else {
+                            Brush.verticalGradient(listOf(GoldBright, GoldRich, GoldShadow))
+                        },
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (drawableRes != null) {
+                    Image(
+                        painter = painterResource(id = drawableRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size((padSizeDp - 14.dp).coerceAtLeast(30.dp))
+                    )
+                } else {
+                    Text(
+                        text = letter.displayString,
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 24.sp
+                        ),
+                        color = InkDarkBrown
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WheelGemstoneFiller(
+    @androidx.annotation.DrawableRes gemDrawableRes: Int,
+    gemSizeDp: Dp,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(gemSizeDp + 4.dp)
+            .semantics { contentDescription = "سنگ قیمتی تزئینی" },
+        contentAlignment = Alignment.Center
+    ) {
         Box(
             modifier = Modifier
-                .size(padSizeDp - 6.dp)
-                .shadow(
-                    elevation = if (isBeingDragged) 10.dp else if (letter.isSelected || isDetached) 6.dp else 3.dp,
-                    shape = CircleShape,
-                    ambientColor = if (letter.isSelected) TurquoiseGlow else WalnutDark
-                )
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(CreamPadLight, CreamPadDark)
-                    ),
-                    shape = CircleShape
-                )
+                .size(gemSizeDp)
+                .shadow(elevation = 4.dp, shape = CircleShape, ambientColor = WalnutDark)
                 .border(
-                    width = if (letter.isSelected || isBeingDragged) 2.5.dp else 1.8.dp,
-                    brush = if (letter.isSelected) {
-                        Brush.verticalGradient(listOf(Color.White, TurquoiseGlow, TurquoiseLight))
-                    } else {
-                        Brush.verticalGradient(listOf(GoldBright, GoldRich, GoldShadow))
-                    },
+                    width = 1.6.dp,
+                    brush = Brush.verticalGradient(listOf(GoldBright, GoldRich, GoldShadow)),
                     shape = CircleShape
-                ),
+                )
+                .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            if (drawableRes != null) {
-                Image(
-                    painter = painterResource(id = drawableRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size((padSizeDp - 14.dp).coerceAtLeast(30.dp))
-                )
-            } else {
-                Text(
-                    text = letter.displayString,
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 24.sp
-                    ),
-                    color = InkDarkBrown
-                )
-            }
+            Image(
+                painter = painterResource(id = gemDrawableRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }

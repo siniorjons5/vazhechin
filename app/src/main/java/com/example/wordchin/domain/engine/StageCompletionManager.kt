@@ -11,7 +11,8 @@ sealed interface WordDiscoveryInStageResult {
         val role: WordRole,
         val rewardAwarded: Long,
         val totalStageScore: Long,
-        val isSpecialWord: Boolean
+        val isSpecialWord: Boolean,
+        val isStageNowCompleted: Boolean = isSpecialWord
     ) : WordDiscoveryInStageResult
 
     data class AlreadyDiscoveredInStage(val word: String) : WordDiscoveryInStageResult
@@ -65,9 +66,16 @@ class StageCompletionManager(
         lifecycleManager.markWordsDiscovered(listOf(cleanWord))
 
         val isSpecial = stageWord.wordRole == WordRole.SPECIAL
-        if (isSpecial) {
-            // Completing the stage immediately upon Special Word discovery
-            completeStage(stageId, newStageScore)
+        val isStageNowCompleted = if (isSpecial) {
+            val allSpecialWords = stageRepository.getStageWords(stageId)
+                .filter { it.wordRole == WordRole.SPECIAL }
+            val allFound = allSpecialWords.isNotEmpty() && allSpecialWords.all { it.isDiscovered }
+            if (allFound) {
+                completeStage(stageId, newStageScore)
+            }
+            allFound
+        } else {
+            false
         }
 
         return WordDiscoveryInStageResult.WordDiscovered(
@@ -75,7 +83,8 @@ class StageCompletionManager(
             role = stageWord.wordRole,
             rewardAwarded = reward,
             totalStageScore = newStageScore,
-            isSpecialWord = isSpecial
+            isSpecialWord = isSpecial,
+            isStageNowCompleted = isStageNowCompleted
         )
     }
 

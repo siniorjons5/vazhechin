@@ -35,6 +35,12 @@ interface PersianDictionaryRepository : WordDictionary {
     fun addAll(words: Collection<String>): Int
 
     /**
+     * Removes multiple words from the dictionary after normalization.
+     * Returns count of removed words.
+     */
+    fun removeWords(words: Collection<String>): Int = 0
+
+    /**
      * Total number of unique words in the dictionary.
      */
     override fun size(): Int

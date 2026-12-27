@@ -22,13 +22,38 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.example.ui.theme.TurquoiseDeep
+import com.example.ui.theme.TurquoiseLight
+import com.example.ui.theme.WalnutDark
+import com.example.ui.theme.WalnutLight
+import com.example.ui.theme.WalnutMid
+import com.example.wordchin.presentation.ui.theme.WheelSkinOption
+import com.example.wordchin.presentation.ui.theme.WheelSkinRegistry
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -68,6 +93,7 @@ import com.example.ui.theme.GoldHighlight
 import com.example.ui.theme.GoldRich
 import com.example.ui.theme.InkDarkBrown
 import com.example.ui.theme.TurquoiseMid
+import com.example.wordchin.presentation.ui.components.PersianDigits
 import com.example.wordchin.presentation.ui.theme.DarkModePreference
 
 private data class OpenSourceLicenseEntry(
@@ -85,9 +111,20 @@ fun SettingsScreen(
     darkModePreference: DarkModePreference = DarkModePreference.AUTO,
     eyeRestReminderEnabled: Boolean = true,
     warmFilterEnabled: Boolean = true,
+    selectedWheelSkinId: Int = WheelSkinRegistry.DEFAULT_SKIN_ID,
+    totalWordCount: Int = 0,
+    soundEnabled: Boolean = true,
+    masterVolume: Float = 1.0f,
+    musicEnabled: Boolean = true,
+    musicVolume: Float = 0.7f,
+    sfxEnabled: Boolean = true,
+    sfxVolume: Float = 0.85f,
     onDarkModeChange: (DarkModePreference) -> Unit = {},
     onEyeRestReminderChange: (Boolean) -> Unit = {},
     onWarmFilterChange: (Boolean) -> Unit = {},
+    onWheelSkinChange: (Int) -> Unit = {},
+    onOpenSoundSettings: () -> Unit = {},
+    onOpenWordBank: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -145,6 +182,104 @@ fun SettingsScreen(
                             ),
                             color = MaterialTheme.colorScheme.primary
                         )
+                    }
+
+                    // Wheel Skin Picker Section
+                    Text(
+                        text = stringResource(R.string.settings_wheel_skin_section),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+
+                    WheelSkinSelectorCard(
+                        selectedSkinId = selectedWheelSkinId,
+                        onSelectSkin = onWheelSkinChange
+                    )
+
+                    // Advanced Sound & Music Mixer Card
+                    Text(
+                        text = stringResource(R.string.settings_sound_section),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                    ) {
+                        val isEffectiveOn = soundEnabled && masterVolume > 0.001f
+                        val masterPct = PersianDigits.format((masterVolume * 100f).roundToInt())
+                        val musicPct = PersianDigits.format(if (isEffectiveOn && musicEnabled) (musicVolume * 100f).roundToInt() else 0)
+                        val sfxPct = PersianDigits.format(if (isEffectiveOn && sfxEnabled) (sfxVolume * 100f).roundToInt() else 0)
+
+                        Row(
+                            modifier = Modifier
+                                .testTag("settings_sound_item")
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenSoundSettings)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(
+                                    id = if (isEffectiveOn) R.drawable.audio_btn_sound_on else R.drawable.audio_btn_sound_off
+                                ),
+                                contentDescription = stringResource(
+                                    if (isEffectiveOn) R.string.sound_button_on_description
+                                    else R.string.sound_button_off_description
+                                ),
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(44.dp)
+                            )
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_sound_title),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = if (!isEffectiveOn) {
+                                        stringResource(R.string.settings_sound_subtitle_muted)
+                                    } else {
+                                        stringResource(
+                                            R.string.settings_sound_subtitle_format,
+                                            masterPct,
+                                            musicPct,
+                                            sfxPct
+                                        )
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
 
                     // Eye-Care & Night Theme Card
@@ -272,6 +407,81 @@ fun SettingsScreen(
                         }
                     }
 
+                    // Word Bank Manager Section
+                    Text(
+                        text = stringResource(R.string.settings_word_bank_section),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .testTag("settings_word_bank_item")
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenWordBank)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.MenuBook,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_word_bank_title),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.settings_word_bank_subtitle_format,
+                                        PersianDigits.format(totalWordCount, useGrouping = true)
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
                     // Open Source Licenses Card
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -344,6 +554,149 @@ fun SettingsScreen(
             onDismiss = { showLicensesDialog = false }
         )
     }
+}
+
+@Composable
+private fun WheelSkinSelectorCard(
+    selectedSkinId: Int,
+    onSelectSkin: (Int) -> Unit
+) {
+    val selectedOption = remember(selectedSkinId) { WheelSkinRegistry.optionFor(selectedSkinId) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                WheelSkinPreviewBadge(
+                    option = selectedOption,
+                    sizeDp = 52.dp
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_wheel_skin_title),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.wheel_skin_selected_format,
+                            selectedOption.titlePersian
+                        ),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("wheel_skin_picker_row"),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp)
+            ) {
+                items(WheelSkinRegistry.ALL_SKINS, key = { it.id }) { option ->
+                    val isSelected = option.id == selectedSkinId
+                    Column(
+                        modifier = Modifier
+                            .testTag("wheel_skin_option_${option.id}")
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                if (isSelected) GoldBright.copy(alpha = 0.16f)
+                                else Color.Transparent
+                            )
+                            .border(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) GoldRich
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { onSelectSkin(option.id) }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            WheelSkinPreviewBadge(
+                                option = option,
+                                sizeDp = 62.dp
+                            )
+                            if (isSelected) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(20.dp)
+                                        .background(TurquoiseMid, CircleShape)
+                                        .border(1.5.dp, Color.White, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = option.titlePersian,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium,
+                                fontSize = 11.sp
+                            ),
+                            color = if (isSelected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WheelSkinPreviewBadge(
+    option: WheelSkinOption,
+    sizeDp: androidx.compose.ui.unit.Dp
+) {
+    Image(
+        painter = painterResource(id = option.drawableRes),
+        contentDescription = option.titlePersian,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier
+            .size(sizeDp)
+            .clip(CircleShape)
+    )
 }
 
 @Composable

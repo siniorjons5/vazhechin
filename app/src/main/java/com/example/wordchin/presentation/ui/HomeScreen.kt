@@ -95,6 +95,7 @@ fun HomeScreen(
     warmFilterEnabled: Boolean = true,
     onStartMode: (GameMode) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenWordBank: () -> Unit = {},
     onRefreshStats: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -369,6 +370,11 @@ fun HomeScreen(
                 stringResource(R.string.dictionary_remaining_words) to PersianDigits.format(remaining, useGrouping = true)
             ),
             icon = Icons.Rounded.MenuBook,
+            primaryActionLabel = stringResource(R.string.manage_word_bank_button),
+            onPrimaryAction = {
+                showDictionaryDialog = false
+                onOpenWordBank()
+            },
             onDismiss = { showDictionaryDialog = false }
         )
     }
@@ -547,6 +553,8 @@ private fun StatsSummaryDialog(
     title: String,
     rows: List<Pair<String, String>>,
     icon: ImageVector,
+    primaryActionLabel: String? = null,
+    onPrimaryAction: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     Dialog(
@@ -609,6 +617,24 @@ private fun StatsSummaryDialog(
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                                 color = LapisMid,
                                 textAlign = TextAlign.End
+                            )
+                        }
+                    }
+
+                    if (primaryActionLabel != null && onPrimaryAction != null) {
+                        Button(
+                            onClick = onPrimaryAction,
+                            modifier = Modifier
+                                .testTag("dictionary_manage_words_button")
+                                .fillMaxWidth()
+                                .height(48.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = GoldRich)
+                        ) {
+                            Text(
+                                text = primaryActionLabel,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = InkDarkBrown
                             )
                         }
                     }

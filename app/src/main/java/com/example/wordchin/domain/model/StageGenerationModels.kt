@@ -11,7 +11,8 @@ sealed interface StageGenerationResult {
         val specialWord: String,
         val bonusWord: String,
         val regularWords: List<String>,
-        val allConstructibleWords: List<String>
+        val allConstructibleWords: List<String>,
+        val secondSpecialWord: String = ""
     ) : StageGenerationResult
 
     data class Failure(

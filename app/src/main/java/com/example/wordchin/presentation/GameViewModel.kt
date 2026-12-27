@@ -14,6 +14,7 @@ import com.example.wordchin.data.repository.EyeCarePreferencesStore
 import com.example.wordchin.data.repository.InMemorySentenceRepository
 import com.example.wordchin.data.repository.RoomStageRepository
 import com.example.wordchin.data.repository.StageRepository
+import com.example.wordchin.data.repository.WordBankDeletionStore
 import com.example.wordchin.domain.engine.LetterEngine
 import com.example.wordchin.domain.engine.LetterGenerator
 import com.example.wordchin.domain.engine.StageCompletionManager
@@ -28,6 +29,7 @@ import com.example.wordchin.domain.model.StageGenerationResult
 import com.example.wordchin.domain.model.WordRole
 import com.example.wordchin.domain.repository.PersianDictionaryRepository
 import com.example.wordchin.domain.repository.SentenceRepository
+import com.example.wordchin.presentation.ui.theme.WheelSkinRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -65,6 +67,8 @@ class GameViewModel(
     val sentenceRepository: SentenceRepository = InMemorySentenceRepository(masterDictionary)
 
     private val eyeCareStore = EyeCarePreferencesStore(application)
+    private val deletionStore = WordBankDeletionStore(application)
+    private val appContext = application
     private val initialEyeCare = eyeCareStore.load()
 
     private val _uiState = MutableStateFlow(
@@ -73,12 +77,22 @@ class GameViewModel(
             totalDictionarySize = masterDictionary.size(),
             darkModePreference = initialEyeCare.darkModePreference,
             eyeRestReminderEnabled = initialEyeCare.eyeRestReminderEnabled,
-            warmFilterEnabled = initialEyeCare.warmFilterEnabled
+            warmFilterEnabled = initialEyeCare.warmFilterEnabled,
+            selectedWheelSkinId = initialEyeCare.selectedWheelSkinId,
+            soundEnabled = initialEyeCare.soundEnabled,
+            masterVolume = initialEyeCare.masterVolume,
+            musicEnabled = initialEyeCare.musicEnabled,
+            musicVolume = initialEyeCare.musicVolume,
+            sfxEnabled = initialEyeCare.sfxEnabled,
+            sfxVolume = initialEyeCare.sfxVolume
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
     private var currentStageId: Long = 0L
+    private var spentCoins: Long = initialEyeCare.spentCoins
+    private var needsContinuePrompt: Boolean = initialEyeCare.needsContinuePrompt
+    private var redHintSwapStageNumber: Long = initialEyeCare.redHintSwapStageNumber
     private var timerJob: Job? = null
     private var eyeRestTimerJob: Job? = null
     private var eyeRestDismissJob: Job? = null
@@ -115,15 +129,32 @@ class GameViewModel(
         )
 
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
+            val deletedCount = withContext(Dispatchers.IO) {
+                val deletedWords = deletionStore.loadDeletedWords()
                 if (application != null && masterDictionary is MasterPersianDictionary) {
                     val assetWords = AssetPersianDictionaryLoader.loadFromAssets(application)
-                    masterDictionary.replaceAll(assetWords)
+                    val filteredWords = if (deletedWords.isEmpty()) {
+                        assetWords
+                    } else {
+                        assetWords.filterNotTo(LinkedHashSet()) { deletedWords.contains(it) }
+                    }
+                    masterDictionary.replaceAll(filteredWords)
+                } else if (deletedWords.isNotEmpty()) {
+                    masterDictionary.removeWords(deletedWords)
+                }
+                if (deletedWords.isNotEmpty()) {
+                    lifecycleManager.deleteWords(deletedWords)
                 }
                 lifecycleManager.registerVocabulary(masterDictionary.getAllWords())
+                deletedWords.size
             }
+            _uiState.update { it.copy(deletedWordsCount = deletedCount) }
             resumeOrGenerateStage()
             refreshStats()
+            val s = _uiState.value
+            if (shouldShowContinuePrompt(s.currentStageNumber, s.completedStagesCount, s.discoveredWordsCount, s.totalScore)) {
+                _uiState.update { it.copy(currentScreen = AppScreen.CONTINUE_PROMPT) }
+            }
         }
     }
 
@@ -131,7 +162,7 @@ class GameViewModel(
         when (event) {
             is GameUiEvent.LetterTapped -> {
                 val s = _uiState.value
-                if (s.isStageCompleted || s.isTimeUp) return
+                if (s.isTimeUp) return
                 letterEngine.selectLetter(event.letterId)
                 syncLetterState()
             }
@@ -177,7 +208,10 @@ class GameViewModel(
             }
             is GameUiEvent.NextStageTapped, is GameUiEvent.NextLevelTapped -> {
                 val nextStage = _uiState.value.currentStageNumber + 1L
-                loadOrGenerateStage(nextStage)
+                goToStage(nextStage)
+            }
+            is GameUiEvent.PreviousStageTapped -> {
+                goToPreviousStage()
             }
             is GameUiEvent.StartMode -> {
                 val resetDuel = event.mode == GameMode.DUEL
@@ -195,11 +229,7 @@ class GameViewModel(
                         feedback = null
                     )
                 }
-                if (_uiState.value.isStageCompleted && !_uiState.value.isLoadingStage) {
-                    loadOrGenerateStage(_uiState.value.currentStageNumber + 1L)
-                } else {
-                    startTimerIfNeeded()
-                }
+                startTimerIfNeeded()
             }
             is GameUiEvent.OpenSettings -> {
                 stopTimer()
@@ -213,6 +243,16 @@ class GameViewModel(
             is GameUiEvent.NavigateBack -> {
                 val current = _uiState.value.currentScreen
                 when (current) {
+                    AppScreen.WORD_BANK -> {
+                        val dest = _uiState.value.previousScreen
+                        _uiState.update {
+                            it.copy(
+                                currentScreen = dest,
+                                previousScreen = if (dest == AppScreen.SETTINGS) AppScreen.HOME else AppScreen.HOME
+                            )
+                        }
+                        if (dest == AppScreen.GAMEPLAY) startTimerIfNeeded()
+                    }
                     AppScreen.SETTINGS -> {
                         val dest = _uiState.value.previousScreen
                         _uiState.update { it.copy(currentScreen = dest) }
@@ -220,19 +260,88 @@ class GameViewModel(
                     }
                     AppScreen.GAMEPLAY -> {
                         stopTimer()
+                        viewModelScope.launch {
+                            refreshStats()
+                            val s = _uiState.value
+                            val target = if (shouldShowContinuePrompt(s.currentStageNumber, s.completedStagesCount, s.discoveredWordsCount, s.totalScore)) {
+                                AppScreen.CONTINUE_PROMPT
+                            } else {
+                                AppScreen.HOME
+                            }
+                            _uiState.update { it.copy(currentScreen = target, feedback = null) }
+                        }
+                    }
+                    AppScreen.CONTINUE_PROMPT -> {
                         _uiState.update { it.copy(currentScreen = AppScreen.HOME, feedback = null) }
-                        viewModelScope.launch { refreshStats() }
                     }
                     AppScreen.HOME -> Unit
                 }
             }
             is GameUiEvent.GoHome -> {
                 stopTimer()
-                _uiState.update { it.copy(currentScreen = AppScreen.HOME, feedback = null) }
-                viewModelScope.launch { refreshStats() }
+                viewModelScope.launch {
+                    refreshStats()
+                    val s = _uiState.value
+                    val target = if (shouldShowContinuePrompt(s.currentStageNumber, s.completedStagesCount, s.discoveredWordsCount, s.totalScore)) {
+                        AppScreen.CONTINUE_PROMPT
+                    } else {
+                        AppScreen.HOME
+                    }
+                    _uiState.update {
+                        it.copy(
+                            currentScreen = target,
+                            showInsufficientCoinsDialog = false,
+                            showSkipWordConfirmDialog = false,
+                            feedback = null
+                        )
+                    }
+                }
             }
             is GameUiEvent.ToggleSound -> {
-                _uiState.update { it.copy(soundEnabled = !it.soundEnabled) }
+                val nextEnabled = !_uiState.value.soundEnabled
+                eyeCareStore.saveSoundEnabled(nextEnabled)
+                _uiState.update { it.copy(soundEnabled = nextEnabled) }
+            }
+            is GameUiEvent.OpenSoundSettings -> {
+                _uiState.update { it.copy(showSoundSettingsDialog = true) }
+            }
+            is GameUiEvent.DismissSoundSettings -> {
+                _uiState.update { it.copy(showSoundSettingsDialog = false) }
+            }
+            is GameUiEvent.SetMasterVolume -> {
+                val clamped = event.volume.coerceIn(0f, 1f)
+                val shouldEnable = if (clamped > 0f) true else _uiState.value.soundEnabled
+                eyeCareStore.saveMasterVolume(clamped)
+                if (shouldEnable != _uiState.value.soundEnabled) {
+                    eyeCareStore.saveSoundEnabled(shouldEnable)
+                }
+                _uiState.update { it.copy(masterVolume = clamped, soundEnabled = shouldEnable) }
+            }
+            is GameUiEvent.SetMusicEnabled -> {
+                eyeCareStore.saveMusicEnabled(event.enabled)
+                _uiState.update { it.copy(musicEnabled = event.enabled) }
+            }
+            is GameUiEvent.SetMusicVolume -> {
+                val clamped = event.volume.coerceIn(0f, 1f)
+                val shouldEnable = if (clamped > 0f) true else _uiState.value.musicEnabled
+                eyeCareStore.saveMusicVolume(clamped)
+                if (shouldEnable != _uiState.value.musicEnabled) {
+                    eyeCareStore.saveMusicEnabled(shouldEnable)
+                }
+                _uiState.update { it.copy(musicVolume = clamped, musicEnabled = shouldEnable) }
+            }
+            is GameUiEvent.SetSfxEnabled -> {
+                eyeCareStore.saveSfxEnabled(event.enabled)
+                _uiState.update { it.copy(sfxEnabled = event.enabled) }
+            }
+            is GameUiEvent.SetSfxVolume -> {
+                val clamped = event.volume.coerceIn(0f, 1f)
+                val shouldEnable = if (clamped > 0f) true else _uiState.value.sfxEnabled
+                eyeCareStore.saveSfxVolume(clamped)
+                if (shouldEnable != _uiState.value.sfxEnabled) {
+                    eyeCareStore.saveSfxEnabled(shouldEnable)
+                }
+                _uiState.update { it.copy(sfxVolume = clamped, sfxEnabled = shouldEnable) }
             }
             is GameUiEvent.RefreshStats -> {
                 viewModelScope.launch { refreshStats() }
@@ -264,6 +373,132 @@ class GameViewModel(
                 eyeRestDismissJob?.cancel()
                 _uiState.update { it.copy(showEyeRestReminder = false) }
             }
+            is GameUiEvent.SelectWheelSkin -> {
+                val validId = WheelSkinRegistry.optionFor(event.skinId).id
+                eyeCareStore.saveSelectedWheelSkinId(validId)
+                _uiState.update { it.copy(selectedWheelSkinId = validId) }
+            }
+            is GameUiEvent.OpenWordBank -> {
+                stopTimer()
+                _uiState.update {
+                    it.copy(
+                        previousScreen = if (it.currentScreen == AppScreen.WORD_BANK) it.previousScreen else it.currentScreen,
+                        currentScreen = AppScreen.WORD_BANK,
+                        isUpdatingWordBank = true
+                    )
+                }
+                refreshWordBankList()
+            }
+            is GameUiEvent.RequestSkipWord -> {
+                handleRequestSkipWord()
+            }
+            is GameUiEvent.ConfirmSkipWord -> {
+                handleConfirmSkipWord()
+            }
+            is GameUiEvent.DismissSkipWordDialog -> {
+                _uiState.update { it.copy(showSkipWordConfirmDialog = false) }
+            }
+            is GameUiEvent.DismissInsufficientCoinsDialog -> {
+                _uiState.update { it.copy(showInsufficientCoinsDialog = false) }
+            }
+            is GameUiEvent.OpenContinuePrompt -> {
+                stopTimer()
+                _uiState.update {
+                    it.copy(
+                        currentScreen = AppScreen.CONTINUE_PROMPT,
+                        showInsufficientCoinsDialog = false,
+                        showSkipWordConfirmDialog = false,
+                        feedback = null
+                    )
+                }
+            }
+            is GameUiEvent.ContinueGame -> {
+                needsContinuePrompt = false
+                eyeCareStore.saveNeedsContinuePrompt(false)
+                _uiState.update {
+                    it.copy(
+                        currentScreen = AppScreen.GAMEPLAY,
+                        feedback = null
+                    )
+                }
+                startTimerIfNeeded()
+            }
+            is GameUiEvent.RestartGameFromZero -> {
+                handleRestartGameFromZero()
+            }
+            is GameUiEvent.DeleteWords -> {
+                deleteWordsFromBank(event.words)
+            }
+            is GameUiEvent.RestoreDeletedWords -> {
+                restoreAllDeletedWords()
+            }
+        }
+    }
+
+    private fun refreshWordBankList() {
+        viewModelScope.launch {
+            val (sortedWords, deletedCount) = withContext(Dispatchers.Default) {
+                val words = masterDictionary.getAllWords().sorted()
+                val deleted = deletionStore.loadDeletedWords().size
+                words to deleted
+            }
+            _uiState.update {
+                it.copy(
+                    wordBankWords = sortedWords,
+                    deletedWordsCount = deletedCount,
+                    totalDictionarySize = sortedWords.size,
+                    isUpdatingWordBank = false
+                )
+            }
+        }
+    }
+
+    private fun deleteWordsFromBank(wordsToDelete: Set<String>) {
+        if (wordsToDelete.isEmpty()) return
+        _uiState.update { it.copy(isUpdatingWordBank = true) }
+        viewModelScope.launch {
+            val (sortedWords, deletedCount) = withContext(Dispatchers.IO) {
+                deletionStore.addDeletedWords(wordsToDelete)
+                masterDictionary.removeWords(wordsToDelete)
+                lifecycleManager.deleteWords(wordsToDelete)
+                val updatedWords = masterDictionary.getAllWords().sorted()
+                updatedWords to deletionStore.loadDeletedWords().size
+            }
+            _uiState.update {
+                it.copy(
+                    wordBankWords = sortedWords,
+                    deletedWordsCount = deletedCount,
+                    totalDictionarySize = sortedWords.size,
+                    isUpdatingWordBank = false
+                )
+            }
+            refreshStats()
+        }
+    }
+
+    private fun restoreAllDeletedWords() {
+        _uiState.update { it.copy(isUpdatingWordBank = true) }
+        viewModelScope.launch {
+            val restoredWords = withContext(Dispatchers.IO) {
+                deletionStore.restoreAll()
+                if (appContext != null && masterDictionary is MasterPersianDictionary) {
+                    val assetWords = AssetPersianDictionaryLoader.loadFromAssets(appContext)
+                    masterDictionary.replaceAll(assetWords)
+                } else if (masterDictionary is MasterPersianDictionary) {
+                    masterDictionary.replaceAll(MasterPersianDictionary.MASTER_VOCABULARY)
+                }
+                lifecycleManager.registerVocabulary(masterDictionary.getAllWords())
+                masterDictionary.getAllWords().sorted()
+            }
+            _uiState.update {
+                it.copy(
+                    wordBankWords = restoredWords,
+                    deletedWordsCount = 0,
+                    totalDictionarySize = restoredWords.size,
+                    isUpdatingWordBank = false
+                )
+            }
+            refreshStats()
         }
     }
 
@@ -354,45 +589,308 @@ class GameViewModel(
 
     private fun revealHintLetter() {
         val state = _uiState.value
-        if (state.isStageCompleted || state.isTimeUp || state.specialWordFound) return
-        val word = state.specialWordText
-        if (word.isEmpty()) return
+        if (state.isTimeUp || state.allSpecialWordsFound || state.isLoadingStage) return
 
+        // When Hint button is RED (0 hints left): allow a ONE-TIME free swap of the special word(s).
+        // If swap is impossible or already used in this stage, return to previous stage to collect gold.
         if (state.hintsUsedInStage >= state.maxHintsPerStage) {
-            _uiState.update {
-                it.copy(feedback = FeedbackBanner.Info("هر دو راهنمای این مرحله استفاده شده است."))
-            }
+            handleRedHintRescue()
             return
         }
 
-        val unrevealed = word.indices.filterNot {
-            state.revealedSpecialIndices.contains(it) || word[it] == '\u200C' || word[it].isWhitespace()
+        // Choose which unfound special word to reveal a hint letter for
+        val revealPrimary = !state.specialWordFound && state.specialWordText.isNotEmpty()
+        val targetWord = if (revealPrimary) state.specialWordText else state.secondSpecialWordText
+        val currentRevealed = if (revealPrimary) state.revealedSpecialIndices else state.revealedSecondSpecialIndices
+        if (targetWord.isEmpty()) return
+
+        val unrevealed = targetWord.indices.filterNot {
+            currentRevealed.contains(it) || targetWord[it] == '\u200C' || targetWord[it].isWhitespace()
         }
-        if (unrevealed.isEmpty()) {
+        val finalPrimary: Boolean
+        val finalWord: String
+        val finalIndex: Int
+        if (unrevealed.isNotEmpty()) {
+            finalPrimary = revealPrimary
+            finalWord = targetWord
+            finalIndex = unrevealed.first()
+        } else if (revealPrimary && state.hasSecondSpecialWord && !state.secondSpecialWordFound) {
+            val secUnrevealed = state.secondSpecialWordText.indices.filterNot {
+                state.revealedSecondSpecialIndices.contains(it) ||
+                    state.secondSpecialWordText[it] == '\u200C' ||
+                    state.secondSpecialWordText[it].isWhitespace()
+            }
+            if (secUnrevealed.isEmpty()) {
+                _uiState.update {
+                    it.copy(feedback = FeedbackBanner.Info("دیگر حرف پنهانی برای راهنما باقی نمانده است."))
+                }
+                return
+            }
+            finalPrimary = false
+            finalWord = state.secondSpecialWordText
+            finalIndex = secUnrevealed.first()
+        } else {
             _uiState.update {
                 it.copy(feedback = FeedbackBanner.Info("دیگر حرف پنهانی برای راهنما باقی نمانده است."))
             }
             return
         }
 
-        val nextIndex = unrevealed.first()
-        val revealedChar = word[nextIndex]
+        val revealedChar = finalWord[finalIndex]
         val usedNow = state.hintsUsedInStage + 1
         val remainingNow = (state.maxHintsPerStage - usedNow).coerceAtLeast(0)
+        val extraNote = if (remainingNow == 0 && !state.redHintSwapUsedInStage) {
+            " (با لمس دوباره دکمه قرمز می‌توانید یک‌بار کلمه ویژه را عوض کنید)"
+        } else {
+            ""
+        }
 
         _uiState.update {
             it.copy(
-                revealedSpecialIndices = it.revealedSpecialIndices + nextIndex,
+                revealedSpecialIndices = if (finalPrimary) it.revealedSpecialIndices + finalIndex else it.revealedSpecialIndices,
+                revealedSecondSpecialIndices = if (!finalPrimary) it.revealedSecondSpecialIndices + finalIndex else it.revealedSecondSpecialIndices,
                 hintsUsedInStage = usedNow,
                 hintCostCoins = 0L,
                 feedback = FeedbackBanner.Info(
-                    "راهنما: یکی از حروف کلمه ویژه «$revealedChar» است ($remainingNow راهنمای باقی‌مانده در این مرحله)."
+                    "راهنما: یکی از حروف کلمه ویژه «$revealedChar» است ($remainingNow راهنمای باقی‌مانده).$extraNote"
                 )
             )
         }
     }
 
+    private fun handleRedHintRescue() {
+        val state = _uiState.value
+        val stageNumber = state.currentStageNumber
+        val oldStageId = currentStageId
+
+        if (state.redHintSwapUsedInStage || redHintSwapStageNumber == stageNumber) {
+            if (stageNumber > 1L) {
+                goToPreviousStage(
+                    feedback = FeedbackBanner.Info(
+                        "فرصت تعویض رایگان این مرحله قبلاً استفاده شده است؛ برای جمع‌آوری طلا به مرحله قبل منتقل شدید."
+                    )
+                )
+            } else {
+                _uiState.update {
+                    it.copy(
+                        feedback = FeedbackBanner.Info(
+                            "فرصت تعویض رایگان مرحله اول قبلاً استفاده شده است."
+                        )
+                    )
+                }
+            }
+            return
+        }
+
+        val excluded = buildSet {
+            if (state.specialWordText.isNotEmpty()) add(state.specialWordText)
+            if (state.secondSpecialWordText.isNotEmpty()) add(state.secondSpecialWordText)
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingStage = true, loadingMessage = "در حال تعویض کلمه ویژه...") }
+            val canReplace = withContext(Dispatchers.Default) {
+                stageGenerationEngine.hasReplacementSpecialWord(stageNumber, excluded)
+            }
+            if (!canReplace) {
+                if (stageNumber > 1L) {
+                    goToPreviousStageInternal(
+                        targetStageNumber = stageNumber - 1L,
+                        feedback = FeedbackBanner.Info(
+                            "امکان تعویض کلمه ویژه وجود نداشت؛ برای جمع‌آوری طلا به مرحله قبل منتقل شدید."
+                        )
+                    )
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isLoadingStage = false,
+                            feedback = FeedbackBanner.Info("امکان تعویض کلمه ویژه در مرحله اول وجود ندارد.")
+                        )
+                    }
+                }
+                return@launch
+            }
+
+            redHintSwapStageNumber = stageNumber
+            eyeCareStore.saveRedHintSwapStageNumber(stageNumber)
+
+            withContext(Dispatchers.IO) {
+                if (oldStageId > 0L) {
+                    lifecycleManager.returnActiveWordsToAvailable(oldStageId)
+                    stageRepository.deleteStage(oldStageId)
+                }
+            }
+            loadOrGenerateStage(
+                stageNumber = stageNumber,
+                excludedSpecialWords = excluded,
+                strictTargetLength = true,
+                markRedHintSwapUsed = true,
+                initialFeedback = FeedbackBanner.Info("کلمه ویژه عوض شد! (فرصت تعویض رایگان این مرحله استفاده شد)"),
+                onFailureFallbackToPrevious = true
+            )
+        }
+    }
+
+    private fun goToStage(stageNumber: Long, feedback: FeedbackBanner? = null) {
+        if (stageNumber < 1L) return
+        stopTimer()
+        viewModelScope.launch {
+            val existing = withContext(Dispatchers.IO) {
+                stageRepository.getStageByNumber(stageNumber)
+            }
+            if (existing != null) {
+                resumeExistingStage(existing, initialFeedback = feedback)
+            } else {
+                loadOrGenerateStage(stageNumber, initialFeedback = feedback)
+            }
+        }
+    }
+
+    private fun goToPreviousStage(feedback: FeedbackBanner? = null) {
+        val current = _uiState.value.currentStageNumber
+        if (current <= 1L) return
+        stopTimer()
+        viewModelScope.launch {
+            goToPreviousStageInternal(current - 1L, feedback)
+        }
+    }
+
+    private suspend fun goToPreviousStageInternal(
+        targetStageNumber: Long,
+        feedback: FeedbackBanner? = null
+    ) {
+        val prevStage = withContext(Dispatchers.IO) {
+            stageRepository.getStageByNumber(targetStageNumber)
+        }
+        if (prevStage != null) {
+            resumeExistingStage(prevStage, initialFeedback = feedback)
+        } else {
+            loadOrGenerateStage(targetStageNumber, initialFeedback = feedback)
+        }
+    }
+
     private fun calculateHintCost(stageNumber: Long): Long = 0L
+
+    private fun calculateSkipWordCost(stageNumber: Long): Long {
+        return 2L * rewardPolicy.calculateBaseReward(stageNumber)
+    }
+
+    private fun shouldShowContinuePrompt(
+        stageNumber: Long,
+        completedStages: Long,
+        discoveredWords: Int,
+        availableCoins: Long
+    ): Boolean {
+        val hasProgress = completedStages > 0L || discoveredWords > 0 || stageNumber > 1L
+        return hasProgress && (needsContinuePrompt || availableCoins <= 0L)
+    }
+
+    private suspend fun getAvailableCoins(): Long {
+        val earned = withContext(Dispatchers.IO) {
+            stageRepository.getTotalScore()
+        }
+        return (earned - spentCoins).coerceAtLeast(0L)
+    }
+
+    private fun handleRequestSkipWord() {
+        val state = _uiState.value
+        if (state.isStageCompleted || state.specialWordFound || state.isTimeUp || state.isLoadingStage) return
+        val cost = calculateSkipWordCost(state.currentStageNumber)
+        if (state.totalScore >= cost) {
+            _uiState.update {
+                it.copy(
+                    skipWordCostCoins = cost,
+                    showSkipWordConfirmDialog = true,
+                    showInsufficientCoinsDialog = false
+                )
+            }
+        } else {
+            needsContinuePrompt = true
+            eyeCareStore.saveNeedsContinuePrompt(true)
+            _uiState.update {
+                it.copy(
+                    skipWordCostCoins = cost,
+                    showSkipWordConfirmDialog = false,
+                    showInsufficientCoinsDialog = true
+                )
+            }
+        }
+    }
+
+    private fun handleConfirmSkipWord() {
+        val state = _uiState.value
+        val cost = calculateSkipWordCost(state.currentStageNumber)
+        if (state.totalScore < cost) {
+            needsContinuePrompt = true
+            eyeCareStore.saveNeedsContinuePrompt(true)
+            _uiState.update {
+                it.copy(
+                    showSkipWordConfirmDialog = false,
+                    showInsufficientCoinsDialog = true
+                )
+            }
+            return
+        }
+
+        val oldStageId = currentStageId
+        val stageNumber = state.currentStageNumber
+        _uiState.update { it.copy(showSkipWordConfirmDialog = false, isLoadingStage = true) }
+
+        viewModelScope.launch {
+            spentCoins += cost
+            eyeCareStore.saveSpentCoins(spentCoins)
+            val coinsAfter = getAvailableCoins()
+            if (coinsAfter <= 0L) {
+                needsContinuePrompt = true
+                eyeCareStore.saveNeedsContinuePrompt(true)
+            }
+
+            withContext(Dispatchers.IO) {
+                if (oldStageId > 0L) {
+                    lifecycleManager.returnActiveWordsToAvailable(oldStageId)
+                    stageRepository.deleteStage(oldStageId)
+                }
+            }
+            loadOrGenerateStage(
+                stageNumber = stageNumber,
+                initialFeedback = FeedbackBanner.Info("کلمه جدید ساخته شد (−$cost سکه طلا)")
+            )
+        }
+    }
+
+    private fun handleRestartGameFromZero() {
+        stopTimer()
+        _uiState.update {
+            it.copy(
+                currentScreen = AppScreen.GAMEPLAY,
+                isLoadingStage = true,
+                showSkipWordConfirmDialog = false,
+                showInsufficientCoinsDialog = false,
+                duelActivePlayer = 1,
+                duelPlayer1Score = 0L,
+                duelPlayer2Score = 0L,
+                totalScore = 0L,
+                completedStagesCount = 0L,
+                discoveredWordsCount = 0,
+                feedback = null
+            )
+        }
+        viewModelScope.launch {
+            spentCoins = 0L
+            needsContinuePrompt = false
+            redHintSwapStageNumber = 0L
+            eyeCareStore.saveSpentCoins(0L)
+            eyeCareStore.saveNeedsContinuePrompt(false)
+            eyeCareStore.saveRedHintSwapStageNumber(0L)
+            currentStageId = 0L
+            withContext(Dispatchers.IO) {
+                stageRepository.resetAllStages()
+                lifecycleManager.resetAllWordsToAvailable()
+            }
+            refreshStats()
+            loadOrGenerateStage(1L)
+        }
+    }
 
     private suspend fun refreshStats() {
         val completed = withContext(Dispatchers.IO) {
@@ -427,14 +925,40 @@ class GameViewModel(
         }
     }
 
-    private suspend fun resumeExistingStage(stage: StageEntity) {
-        currentStageId = stage.id
+    private suspend fun resumeExistingStage(
+        stage: StageEntity,
+        initialFeedback: FeedbackBanner? = null
+    ) {
         val letterItems = LetterItem.fromString(stage.lettersRaw)
-        letterEngine.setPool(letterItems)
-
+        val uniqueLetterCount = letterItems.map { it.char }.toSet().size
         val stageWords = withContext(Dispatchers.IO) {
             stageRepository.getStageWords(stage.id)
         }
+        val specialRows = stageWords.filter { it.wordRole == WordRole.SPECIAL }
+        val expectedLength = StageGenerationEngine.requiredSpecialWordLength(stage.stageNumber)
+        val expectedSpecialCount = StageGenerationEngine.requiredSpecialWordCount(stage.stageNumber)
+        val hasLengthMismatch = !stage.isCompleted &&
+            countVisibleLength(stage.specialWord) != expectedLength &&
+            masterDictionary.getAllWords().any { countVisibleLength(it) == expectedLength }
+        val hasCountMismatch = !stage.isCompleted && specialRows.size != expectedSpecialCount && expectedSpecialCount == 2
+
+        if (
+            letterItems.size > StageGenerationEngine.MAX_WHEEL_SLOTS ||
+            uniqueLetterCount > StageGenerationEngine.MAX_WHEEL_SLOTS ||
+            hasLengthMismatch ||
+            hasCountMismatch
+        ) {
+            withContext(Dispatchers.IO) {
+                lifecycleManager.returnActiveWordsToAvailable(stage.id)
+                stageRepository.deleteStage(stage.id)
+            }
+            loadOrGenerateStage(stage.stageNumber, initialFeedback = initialFeedback)
+            return
+        }
+
+        currentStageId = stage.id
+        letterEngine.setPool(letterItems)
+
         val discoveredStageWords = stageWords.filter { it.isDiscovered }.map {
             FoundWord(
                 word = it.normalizedWord,
@@ -443,25 +967,36 @@ class GameViewModel(
             )
         }
 
-        val totalScore = withContext(Dispatchers.IO) {
-            stageRepository.getTotalScore()
-        }
+        val totalScore = getAvailableCoins()
 
-        val specialDiscovered = stageWords.any { it.wordRole == WordRole.SPECIAL && it.isDiscovered }
+        val primarySpecialRow = specialRows.firstOrNull { it.normalizedWord == stage.specialWord }
+            ?: specialRows.firstOrNull()
+        val secondarySpecialRow = specialRows.firstOrNull { it.normalizedWord != primarySpecialRow?.normalizedWord }
+        val primarySpecialText = primarySpecialRow?.normalizedWord ?: stage.specialWord
+        val secondarySpecialText = secondarySpecialRow?.normalizedWord ?: ""
+        val primarySpecialFound = primarySpecialRow?.isDiscovered == true
+        val secondarySpecialFound = secondarySpecialRow?.isDiscovered == true
         val bonusDiscovered = stageWords.any { it.wordRole == WordRole.BONUS && it.isDiscovered }
+        val maxHints = StageGenerationEngine.maxHintsForStage(stage.stageNumber)
 
         _uiState.update {
             it.copy(
                 isLoadingStage = false,
                 currentStageNumber = stage.stageNumber,
                 stageBaseReward = rewardPolicy.calculateBaseReward(stage.stageNumber),
+                skipWordCostCoins = calculateSkipWordCost(stage.stageNumber),
                 hintCostCoins = calculateHintCost(stage.stageNumber),
                 hintsUsedInStage = 0,
-                maxHintsPerStage = GameUiState.MAX_HINTS_PER_STAGE,
-                specialWordFound = specialDiscovered,
-                specialWordLength = stage.specialWord.length,
-                specialWordText = stage.specialWord,
+                maxHintsPerStage = maxHints,
+                redHintSwapUsedInStage = redHintSwapStageNumber == stage.stageNumber,
+                specialWordFound = primarySpecialFound,
+                specialWordLength = primarySpecialText.length,
+                specialWordText = primarySpecialText,
                 revealedSpecialIndices = emptySet(),
+                secondSpecialWordFound = secondarySpecialFound,
+                secondSpecialWordLength = secondarySpecialText.length,
+                secondSpecialWordText = secondarySpecialText,
+                revealedSecondSpecialIndices = emptySet(),
                 bonusWordFound = bonusDiscovered,
                 bonusWordLength = stage.bonusWord.length,
                 bonusWordText = stage.bonusWord,
@@ -476,7 +1011,7 @@ class GameViewModel(
                         isSelected = false
                     )
                 },
-                feedback = null,
+                feedback = initialFeedback,
                 elapsedSeconds = 0,
                 remainingSeconds = GameUiState.TIMED_MODE_DURATION_SECONDS,
                 isTimeUp = false
@@ -485,8 +1020,16 @@ class GameViewModel(
         startTimerIfNeeded()
     }
 
-    private fun loadOrGenerateStage(stageNumber: Long) {
+    private fun loadOrGenerateStage(
+        stageNumber: Long,
+        initialFeedback: FeedbackBanner? = null,
+        excludedSpecialWords: Set<String> = emptySet(),
+        strictTargetLength: Boolean = false,
+        markRedHintSwapUsed: Boolean = false,
+        onFailureFallbackToPrevious: Boolean = false
+    ) {
         stopTimer()
+        val maxHints = StageGenerationEngine.maxHintsForStage(stageNumber)
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
@@ -498,8 +1041,9 @@ class GameViewModel(
                     elapsedSeconds = 0,
                     remainingSeconds = GameUiState.TIMED_MODE_DURATION_SECONDS,
                     revealedSpecialIndices = emptySet(),
+                    revealedSecondSpecialIndices = emptySet(),
                     hintsUsedInStage = 0,
-                    maxHintsPerStage = GameUiState.MAX_HINTS_PER_STAGE,
+                    maxHintsPerStage = maxHints,
                     selectedLetters = emptyList(),
                     selectedWord = "",
                     canSubmit = false,
@@ -509,7 +1053,11 @@ class GameViewModel(
             }
 
             val result = withContext(Dispatchers.Default) {
-                stageGenerationEngine.generateStage(stageNumber)
+                stageGenerationEngine.generateStage(
+                    stageNumber = stageNumber,
+                    excludedSpecialWords = excludedSpecialWords,
+                    strictTargetLength = strictTargetLength
+                )
             }
 
             when (result) {
@@ -517,22 +1065,26 @@ class GameViewModel(
                     currentStageId = result.stageId
                     letterEngine.setPool(result.letters)
 
-                    val cumulativeScore = withContext(Dispatchers.IO) {
-                        stageRepository.getTotalScore()
-                    }
+                    val cumulativeScore = getAvailableCoins()
 
                     _uiState.update {
                         it.copy(
                             isLoadingStage = false,
                             currentStageNumber = result.stageNumber,
                             stageBaseReward = rewardPolicy.calculateBaseReward(result.stageNumber),
+                            skipWordCostCoins = calculateSkipWordCost(result.stageNumber),
                             hintCostCoins = calculateHintCost(result.stageNumber),
                             hintsUsedInStage = 0,
-                            maxHintsPerStage = GameUiState.MAX_HINTS_PER_STAGE,
+                            maxHintsPerStage = maxHints,
+                            redHintSwapUsedInStage = markRedHintSwapUsed || redHintSwapStageNumber == result.stageNumber,
                             specialWordFound = false,
                             specialWordLength = result.specialWord.length,
                             specialWordText = result.specialWord,
                             revealedSpecialIndices = emptySet(),
+                            secondSpecialWordFound = false,
+                            secondSpecialWordLength = result.secondSpecialWord.length,
+                            secondSpecialWordText = result.secondSpecialWord,
+                            revealedSecondSpecialIndices = emptySet(),
                             bonusWordFound = false,
                             bonusWordLength = result.bonusWord.length,
                             bonusWordText = result.bonusWord,
@@ -548,32 +1100,46 @@ class GameViewModel(
                                     isSelected = false
                                 )
                             },
-                            feedback = null
+                            feedback = initialFeedback
                         )
                     }
                     startTimerIfNeeded()
                 }
 
                 is StageGenerationResult.VocabularyExhausted -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoadingStage = false,
-                            isVocabularyExhausted = true,
-                            isGameOver = true,
-                            feedback = FeedbackBanner.Info(
-                                "بانک واژگان به پایان رسید! شما تمامی واژگان قابل ساخت را کشف کرده‌اید."
-                            )
+                    if (onFailureFallbackToPrevious && stageNumber > 1L) {
+                        goToPreviousStageInternal(
+                            targetStageNumber = stageNumber - 1L,
+                            feedback = FeedbackBanner.Info("امکان تعویض کلمه ویژه وجود نداشت؛ برای جمع‌آوری طلا به مرحله قبل منتقل شدید.")
                         )
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoadingStage = false,
+                                isVocabularyExhausted = true,
+                                isGameOver = true,
+                                feedback = FeedbackBanner.Info(
+                                    "بانک واژگان به پایان رسید! شما تمامی واژگان قابل ساخت را کشف کرده‌اید."
+                                )
+                            )
+                        }
                     }
                 }
 
                 is StageGenerationResult.Failure -> {
-                    _uiState.update {
-                        it.copy(
-                            isLoadingStage = false,
-                            generationError = result.diagnosticInfo,
-                            feedback = FeedbackBanner.Error(result.diagnosticInfo)
+                    if (onFailureFallbackToPrevious && stageNumber > 1L) {
+                        goToPreviousStageInternal(
+                            targetStageNumber = stageNumber - 1L,
+                            feedback = FeedbackBanner.Info("امکان تعویض کلمه ویژه وجود نداشت؛ برای جمع‌آوری طلا به مرحله قبل منتقل شدید.")
                         )
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                isLoadingStage = false,
+                                generationError = result.diagnosticInfo,
+                                feedback = FeedbackBanner.Error(result.diagnosticInfo)
+                            )
+                        }
                     }
                 }
             }
@@ -608,29 +1174,42 @@ class GameViewModel(
                     letterEngine.clearSelection()
                     syncLetterState()
 
+                    val currentState = _uiState.value
+                    val matchedPrimarySpecial = result.role == WordRole.SPECIAL && result.word == currentState.specialWordText
+                    val matchedSecondarySpecial = result.role == WordRole.SPECIAL &&
+                        currentState.secondSpecialWordText.isNotEmpty() &&
+                        result.word == currentState.secondSpecialWordText
                     val newFound = FoundWord(
                         word = result.word,
                         score = result.rewardAwarded,
                         role = result.role
                     )
-                    val newScore = _uiState.value.totalScore + result.rewardAwarded
-                    val isDuel = _uiState.value.gameMode == GameMode.DUEL
-                    val activePlayer = _uiState.value.duelActivePlayer
+                    val newScore = currentState.totalScore + result.rewardAwarded
+                    val isDuel = currentState.gameMode == GameMode.DUEL
+                    val activePlayer = currentState.duelActivePlayer
 
-                    val nextP1 = if (isDuel && activePlayer == 1) _uiState.value.duelPlayer1Score + result.rewardAwarded else _uiState.value.duelPlayer1Score
-                    val nextP2 = if (isDuel && activePlayer == 2) _uiState.value.duelPlayer2Score + result.rewardAwarded else _uiState.value.duelPlayer2Score
+                    val nextP1 = if (isDuel && activePlayer == 1) currentState.duelPlayer1Score + result.rewardAwarded else currentState.duelPlayer1Score
+                    val nextP2 = if (isDuel && activePlayer == 2) currentState.duelPlayer2Score + result.rewardAwarded else currentState.duelPlayer2Score
                     val nextPlayer = if (isDuel && !result.isSpecialWord) {
                         if (activePlayer == 1) 2 else 1
                     } else {
                         activePlayer
                     }
 
+                    val isStageNowCompleted = currentState.isStageCompleted || result.isStageNowCompleted
                     val feedbackBanner = when (result.role) {
                         WordRole.SPECIAL -> {
-                            FeedbackBanner.Success(
-                                "آفرین! کلمه ویژه «${result.word}» کشف شد! (+${result.rewardAwarded} سکه) — مرحله تکمیل شد!",
-                                result.rewardAwarded
-                            )
+                            if (result.isStageNowCompleted) {
+                                FeedbackBanner.Success(
+                                    "آفرین! کلمه ویژه «${result.word}» کشف شد! (+${result.rewardAwarded} سکه) — می‌توانید در همین مرحله بمانید یا به مرحله بعد بروید.",
+                                    result.rewardAwarded
+                                )
+                            } else {
+                                FeedbackBanner.Success(
+                                    "عالی! اولین کلمه ویژه «${result.word}» کشف شد! (+${result.rewardAwarded} سکه) — یک کلمه ویژه دیگر باقی مانده است.",
+                                    result.rewardAwarded
+                                )
+                            }
                         }
                         WordRole.BONUS -> {
                             FeedbackBanner.Success(
@@ -646,15 +1225,16 @@ class GameViewModel(
                         }
                     }
 
-                    if (result.isSpecialWord) {
+                    if (result.isStageNowCompleted) {
                         stopTimer()
                     }
 
                     _uiState.update {
                         it.copy(
                             totalScore = newScore,
-                            isStageCompleted = result.isSpecialWord,
-                            specialWordFound = it.specialWordFound || result.isSpecialWord,
+                            isStageCompleted = isStageNowCompleted,
+                            specialWordFound = it.specialWordFound || matchedPrimarySpecial || (result.isSpecialWord && !matchedSecondarySpecial),
+                            secondSpecialWordFound = it.secondSpecialWordFound || matchedSecondarySpecial,
                             bonusWordFound = it.bonusWordFound || (result.role == WordRole.BONUS),
                             foundWords = listOf(newFound) + it.foundWords,
                             duelPlayer1Score = nextP1,
@@ -783,6 +1363,27 @@ private class InMemoryVocabularyDaoFallback : com.example.wordchin.data.db.dao.V
         }
         return c
     }
+    override suspend fun deleteWords(words: List<String>): Int {
+        var c = 0
+        words.forEach {
+            if (db.remove(it) != null) c++
+        }
+        return c
+    }
+    override suspend fun resetAllWordsToAvailable(updatedAt: Long): Int {
+        val count = db.size
+        db.keys.toList().forEach { key ->
+            val old = db[key] ?: return@forEach
+            db[key] = old.copy(
+                status = com.example.wordchin.domain.model.VocabularyStatus.AVAILABLE,
+                activeStageId = null,
+                activeLevelId = null,
+                discoveredAtTimestamp = null,
+                updatedAt = updatedAt
+            )
+        }
+        return count
+    }
 }
 
 private class InMemoryStageRepositoryFallback : StageRepository {
@@ -829,4 +1430,12 @@ private class InMemoryStageRepositoryFallback : StageRepository {
     override suspend fun getTotalScore(): Long = stages.values.sumOf { it.scoreEarned }
     override suspend fun getHighestStageNumber(): Long = stages.values.maxOfOrNull { it.stageNumber } ?: 0L
     override suspend fun countCompletedStages(): Long = stages.values.count { it.isCompleted }.toLong()
+    override suspend fun deleteStage(stageId: Long) {
+        words.remove(stageId)
+        stages.remove(stageId)
+    }
+    override suspend fun resetAllStages() {
+        words.clear()
+        stages.clear()
+    }
 }

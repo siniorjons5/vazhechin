@@ -10,7 +10,9 @@ import com.example.wordchin.presentation.ui.theme.DarkModePreference
 enum class AppScreen {
     HOME,
     GAMEPLAY,
-    SETTINGS
+    SETTINGS,
+    WORD_BANK,
+    CONTINUE_PROMPT
 }
 
 /**
@@ -66,6 +68,10 @@ data class GameUiState(
     val specialWordLength: Int = 0,
     val specialWordText: String = "",
     val revealedSpecialIndices: Set<Int> = emptySet(),
+    val secondSpecialWordFound: Boolean = false,
+    val secondSpecialWordLength: Int = 0,
+    val secondSpecialWordText: String = "",
+    val revealedSecondSpecialIndices: Set<Int> = emptySet(),
     val bonusWordFound: Boolean = false,
     val bonusWordLength: Int = 0,
     val bonusWordText: String = "",
@@ -74,12 +80,19 @@ data class GameUiState(
     val isLoadingStage: Boolean = false,
     val loadingMessage: String = "",
     val generationError: String? = null,
+    val redHintSwapUsedInStage: Boolean = false,
 
     // Navigation, Audio & Hint State
     val currentScreen: AppScreen = AppScreen.HOME,
     val previousScreen: AppScreen = AppScreen.HOME,
     val gameMode: GameMode = GameMode.INFINITE,
     val soundEnabled: Boolean = true,
+    val masterVolume: Float = 1.0f,
+    val musicEnabled: Boolean = true,
+    val musicVolume: Float = 0.7f,
+    val sfxEnabled: Boolean = true,
+    val sfxVolume: Float = 0.85f,
+    val showSoundSettingsDialog: Boolean = false,
     val hintCostCoins: Long = 0L,
     val hintsUsedInStage: Int = 0,
     val maxHintsPerStage: Int = MAX_HINTS_PER_STAGE,
@@ -100,18 +113,30 @@ data class GameUiState(
     val warmFilterEnabled: Boolean = true,
     val showEyeRestReminder: Boolean = false,
     val eyeRestTriggerCount: Int = 0,
+    val selectedWheelSkinId: Int = 1,
 
-    // Real Stats for Home Utility Dialogs
+    // Real Stats for Home Utility Dialogs & Word Bank Manager
     val completedStagesCount: Long = 0L,
     val discoveredWordsCount: Int = 0,
-    val totalDictionarySize: Int = 0
+    val totalDictionarySize: Int = 0,
+    val wordBankWords: List<String> = emptyList(),
+    val deletedWordsCount: Int = 0,
+    val isUpdatingWordBank: Boolean = false,
+
+    // Paid New-Word Skip & Out-of-Coins Continue/Restart State
+    val skipWordCostCoins: Long = 2L,
+    val showSkipWordConfirmDialog: Boolean = false,
+    val showInsufficientCoinsDialog: Boolean = false
 ) {
     // Backwards-compatible aliases for legacy references if any
     val currentLevelNumber: Int get() = currentStageNumber.toInt()
     val isLoadingLevel: Boolean get() = isLoadingStage
     val isLevelCompleted: Boolean get() = isStageCompleted
-    val activeWordsCount: Int get() = 1
-    val discoveredActiveWordsCount: Int get() = if (specialWordFound) 1 else 0
+    val activeWordsCount: Int get() = if (secondSpecialWordLength > 0) 2 else 1
+    val discoveredActiveWordsCount: Int get() = (if (specialWordFound) 1 else 0) + (if (secondSpecialWordFound) 1 else 0)
+    val hasSecondSpecialWord: Boolean get() = secondSpecialWordLength > 0
+    val allSpecialWordsFound: Boolean get() = specialWordFound && (!hasSecondSpecialWord || secondSpecialWordFound)
+    val canGoPreviousStage: Boolean get() = currentStageNumber > 1L
 
     val hintsRemaining: Int get() = (maxHintsPerStage - hintsUsedInStage).coerceAtLeast(0)
 
@@ -136,6 +161,7 @@ sealed interface GameUiEvent {
     data object DismissFeedbackTapped : GameUiEvent
     data object NewRoundTapped : GameUiEvent
     data object NextStageTapped : GameUiEvent
+    data object PreviousStageTapped : GameUiEvent
     data object RetryStageTapped : GameUiEvent
     data object RetryTimedTapped : GameUiEvent
 
@@ -145,6 +171,13 @@ sealed interface GameUiEvent {
     data object NavigateBack : GameUiEvent
     data object GoHome : GameUiEvent
     data object ToggleSound : GameUiEvent
+    data object OpenSoundSettings : GameUiEvent
+    data object DismissSoundSettings : GameUiEvent
+    data class SetMasterVolume(val volume: Float) : GameUiEvent
+    data class SetMusicEnabled(val enabled: Boolean) : GameUiEvent
+    data class SetMusicVolume(val volume: Float) : GameUiEvent
+    data class SetSfxEnabled(val enabled: Boolean) : GameUiEvent
+    data class SetSfxVolume(val volume: Float) : GameUiEvent
     data object RefreshStats : GameUiEvent
 
     // Eye-Care & Night Theme Events
@@ -152,6 +185,21 @@ sealed interface GameUiEvent {
     data class SetEyeRestReminderEnabled(val enabled: Boolean) : GameUiEvent
     data class SetWarmFilterEnabled(val enabled: Boolean) : GameUiEvent
     data object DismissEyeRestReminder : GameUiEvent
+    data class SelectWheelSkin(val skinId: Int) : GameUiEvent
+
+    // Word Bank Manager Events
+    data object OpenWordBank : GameUiEvent
+    data class DeleteWords(val words: Set<String>) : GameUiEvent
+    data object RestoreDeletedWords : GameUiEvent
+
+    // Paid New-Word Skip & Continue/Restart Events
+    data object RequestSkipWord : GameUiEvent
+    data object ConfirmSkipWord : GameUiEvent
+    data object DismissSkipWordDialog : GameUiEvent
+    data object DismissInsufficientCoinsDialog : GameUiEvent
+    data object OpenContinuePrompt : GameUiEvent
+    data object ContinueGame : GameUiEvent
+    data object RestartGameFromZero : GameUiEvent
 
     // Backwards-compatible event aliases
     data object NextLevelTapped : GameUiEvent

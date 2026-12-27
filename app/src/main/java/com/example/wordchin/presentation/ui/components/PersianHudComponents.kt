@@ -242,7 +242,8 @@ fun OrnateCircleSpriteButton(
 }
 
 /**
- * Symmetrical lapis-and-gold Persian crest displaying the stage number and mode glyph.
+ * Symmetrical lapis-and-gold Persian crest displaying the stage number in the main blue body
+ * and the mode glyph (e.g., ∞) centered inside the lower hexagonal badge socket.
  */
 @Composable
 fun OrnateStageCrest(
@@ -252,9 +253,8 @@ fun OrnateStageCrest(
 ) {
     Box(
         modifier = modifier
-            .widthIn(min = 138.dp, max = 166.dp)
-            .height(68.dp),
-        contentAlignment = Alignment.Center
+            .widthIn(min = 142.dp, max = 168.dp)
+            .height(72.dp)
     ) {
         Image(
             painter = painterResource(id = R.drawable.ui_stage_crest),
@@ -262,17 +262,21 @@ fun OrnateStageCrest(
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.fillMaxSize()
         )
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy((-3).dp, Alignment.CenterVertically),
-            modifier = Modifier.padding(bottom = 14.dp)
+
+        // Stage label centered inside the main lapis blue crest body (vertical center ~44%)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 15.dp)
+                .height(34.dp),
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 text = stageLabel,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 15.sp,
-                    lineHeight = 18.sp,
+                    lineHeight = 16.sp,
                     platformStyle = androidx.compose.ui.text.PlatformTextStyle(
                         includeFontPadding = false
                     )
@@ -281,11 +285,21 @@ fun OrnateStageCrest(
                 maxLines = 1,
                 softWrap = false
             )
+        }
+
+        // Mode glyph (∞ / ⏱ / ⚔) centered squarely inside the lower hexagonal badge pocket (~83%)
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 3.dp)
+                .size(width = 36.dp, height = 18.dp),
+            contentAlignment = Alignment.Center
+        ) {
             Text(
                 text = subBadgeText,
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontWeight = FontWeight.Black,
-                    fontSize = 15.sp,
+                    fontSize = 14.sp,
                     lineHeight = 14.sp,
                     platformStyle = androidx.compose.ui.text.PlatformTextStyle(
                         includeFontPadding = false

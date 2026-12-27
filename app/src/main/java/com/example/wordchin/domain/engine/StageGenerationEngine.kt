@@ -39,88 +39,188 @@ class StageGenerationEngine(
 ) {
 
     /**
-     * Generates and persists the stage for [stageNumber].
+     * Checks whether at least one valid replacement special word (or pair on stage 51+)
+     * exists for [stageNumber] while excluding [excludedSpecialWords].
      */
-    suspend fun generateStage(stageNumber: Long): StageGenerationResult {
-        require(stageNumber >= 1L) { "Stage number must be at least 1" }
-
+    suspend fun hasReplacementSpecialWord(
+        stageNumber: Long,
+        excludedSpecialWords: Set<String>
+    ): Boolean {
+        val targetLength = requiredSpecialWordLength(stageNumber)
+        val requiredSpecials = requiredSpecialWordCount(stageNumber)
         val discoveredWords = lifecycleManager.getDiscoveredWords()
-        val eligibleWords = ArrayList<String>()
-        val specialCandidates = ArrayList<String>()
+        val uniqueCharCache = HashMap<String, Set<Char>>()
+        val candidates = ArrayList<String>()
 
         for (rawWord in masterDictionary.getAllWords()) {
-            val word = if (rawWord.length >= minWordLength) rawWord else continue
-            if (discoveredWords.contains(word)) continue
-            val visibleLength = countVisibleChars(word)
+            if (rawWord.length < minWordLength) continue
+            if (discoveredWords.contains(rawWord) || excludedSpecialWords.contains(rawWord)) continue
+            val visibleLength = countVisibleChars(rawWord)
+            if (visibleLength != targetLength) continue
+            val uniqueChars = extractUniqueVisibleChars(rawWord)
+            if (uniqueChars.size > MAX_WHEEL_SLOTS) continue
+            uniqueCharCache[rawWord] = uniqueChars
+            candidates.add(rawWord)
+        }
+
+        if (candidates.isEmpty()) return false
+        if (requiredSpecials <= 1) return true
+
+        // For stage 51+, verify a pair exists within 8 unique letters (or fallback to any single word)
+        for (i in 0 until candidates.size) {
+            val c1 = uniqueCharCache[candidates[i]] ?: continue
+            for (j in i + 1 until candidates.size) {
+                val c2 = uniqueCharCache[candidates[j]] ?: continue
+                if ((c1 + c2).size <= MAX_WHEEL_SLOTS) return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Generates and persists the stage for [stageNumber] under the strict 8-slot rule:
+     * - Special word length progresses every 10 stages:
+     *     1-10: 4 letters, 11-20: 5, 21-30: 6, 31-40: 7, 41-50: 8, cycling every 50 stages.
+     * - Stages 51+ include 2 Special words whose combined unique letters fit in <= 8 wheel slots.
+     * - A random Bonus word is drawn; kept ONLY if union with Special word(s) <= 8 unique letters.
+     * - NO random filler letters are added; leftover slots up to 8 are decorated with gemstones in UI.
+     */
+    suspend fun generateStage(
+        stageNumber: Long,
+        excludedSpecialWords: Set<String> = emptySet(),
+        strictTargetLength: Boolean = false
+    ): StageGenerationResult {
+        require(stageNumber >= 1L) { "Stage number must be at least 1" }
+
+        val targetLength = requiredSpecialWordLength(stageNumber)
+        val requiredSpecials = requiredSpecialWordCount(stageNumber)
+        val discoveredWords = lifecycleManager.getDiscoveredWords()
+        val eligibleWords = ArrayList<String>()
+        val exactLengthCandidates = ArrayList<String>()
+        val uniqueCharCache = HashMap<String, Set<Char>>()
+        val visibleLengthCache = HashMap<String, Int>()
+
+        for (rawWord in masterDictionary.getAllWords()) {
+            if (rawWord.length < minWordLength) continue
+            if (discoveredWords.contains(rawWord)) continue
+            val visibleLength = countVisibleChars(rawWord)
             if (visibleLength < minWordLength) continue
-            eligibleWords.add(word)
-            if (visibleLength in minWordLength..7) {
-                specialCandidates.add(word)
+            val uniqueChars = extractUniqueVisibleChars(rawWord)
+            if (uniqueChars.size > MAX_WHEEL_SLOTS) continue
+            uniqueCharCache[rawWord] = uniqueChars
+            visibleLengthCache[rawWord] = visibleLength
+            eligibleWords.add(rawWord)
+            if (visibleLength == targetLength && !excludedSpecialWords.contains(rawWord)) {
+                exactLengthCandidates.add(rawWord)
             }
         }
 
-        // If no eligible words remain, vocabulary is exhausted
-        if (eligibleWords.size < 2 || specialCandidates.isEmpty()) {
+        if (eligibleWords.isEmpty()) {
             return StageGenerationResult.VocabularyExhausted
         }
 
+        val specialCandidates: List<String> = when {
+            exactLengthCandidates.isNotEmpty() -> exactLengthCandidates
+            strictTargetLength -> return StageGenerationResult.Failure(
+                reason = StageGenerationFailure.CANNOT_FIND_SPECIAL_WORD,
+                attemptsCount = 1,
+                diagnosticInfo = "No replacement special word of length $targetLength available for stage $stageNumber"
+            )
+            else -> {
+                val nonExcluded = eligibleWords.filterNot { excludedSpecialWords.contains(it) }
+                if (nonExcluded.isEmpty()) return StageGenerationResult.VocabularyExhausted
+                // Pick the closest available word length so stages 41-50 still work when 8-letter words are absent
+                val closestLength = nonExcluded.minOf {
+                    kotlin.math.abs((visibleLengthCache[it] ?: targetLength) - targetLength)
+                }
+                nonExcluded.filter {
+                    kotlin.math.abs((visibleLengthCache[it] ?: targetLength) - targetLength) == closestLength
+                }
+            }
+        }
+
+        // Pre-build shuffled candidate list so pairing search for stage 51+ is deterministic & thorough
+        val shuffledSpecials = specialCandidates.toMutableList().apply { shuffle(random) }
+        val nonExcludedEligible = eligibleWords.filterNot { excludedSpecialWords.contains(it) }
+
         var attempts = 0
-        while (attempts < maxAttempts) {
+        val maxSearch = maxOf(maxAttempts, shuffledSpecials.size)
+        while (attempts < maxSearch) {
             attempts++
 
-            // Target letter count between 5 and 8
-            val targetLetterCount = 5 + random.nextInt(4) // 5, 6, 7, or 8
+            // 1. Draw Primary Special Word
+            val candidateSpecialWord = shuffledSpecials[(attempts - 1) % shuffledSpecials.size]
+            val specialUniqueChars = uniqueCharCache[candidateSpecialWord] ?: continue
 
-            // 1. Select Special Word candidate
-            val candidateSpecialWord = specialCandidates[random.nextInt(specialCandidates.size)]
-            val specialFreq = WordDiscoveryEngine.computeLetterFrequencies(candidateSpecialWord.asIterable())
-            val specialUniqueChars = specialFreq.keys
-            val specialCharsCount = if (allowLetterReuse) specialUniqueChars.size else specialFreq.values.sum()
+            // 2. For Stage 51+, draw a Second Special Word whose union with Special #1 fits <= 8 slots
+            val candidateSecondSpecialWord = if (requiredSpecials >= 2) {
+                val sameLengthPartnerPool = shuffledSpecials.filter { other ->
+                    other != candidateSpecialWord &&
+                        (specialUniqueChars + uniqueCharCache[other].orEmpty()).size <= MAX_WHEEL_SLOTS
+                }
+                when {
+                    sameLengthPartnerPool.isNotEmpty() -> {
+                        sameLengthPartnerPool[random.nextInt(sameLengthPartnerPool.size)]
+                    }
+                    !strictTargetLength -> {
+                        val anyPartnerPool = nonExcludedEligible.filter { other ->
+                            other != candidateSpecialWord &&
+                                (specialUniqueChars + uniqueCharCache[other].orEmpty()).size <= MAX_WHEEL_SLOTS
+                        }
+                        if (anyPartnerPool.isNotEmpty()) {
+                            anyPartnerPool[random.nextInt(anyPartnerPool.size)]
+                        } else {
+                            ""
+                        }
+                    }
+                    else -> ""
+                }
+            } else {
+                ""
+            }
 
-            if (specialCharsCount > targetLetterCount) {
+            // If we strictly need 2 specials and haven't found a pair yet, keep scanning shuffled candidates
+            if (requiredSpecials >= 2 && candidateSecondSpecialWord.isEmpty() && attempts < shuffledSpecials.size) {
+                continue
+            }
+            if (strictTargetLength && requiredSpecials >= 2 && candidateSecondSpecialWord.isEmpty()) {
+                return StageGenerationResult.Failure(
+                    reason = StageGenerationFailure.CANNOT_FIND_SPECIAL_WORD,
+                    attemptsCount = attempts,
+                    diagnosticInfo = "No valid dual special word pair found for stage $stageNumber"
+                )
+            }
+
+            val combinedUniqueChars = LinkedHashSet<Char>(specialUniqueChars)
+            if (candidateSecondSpecialWord.isNotEmpty()) {
+                combinedUniqueChars.addAll(uniqueCharCache[candidateSecondSpecialWord].orEmpty())
+            }
+            if (combinedUniqueChars.isEmpty() || combinedUniqueChars.size > MAX_WHEEL_SLOTS) {
                 continue
             }
 
-            // 2. Select distinct Bonus Word candidate (fast random sample first, full scan fallback)
-            val candidateBonusWord = pickBonusCandidate(
-                eligibleWords = eligibleWords,
-                candidateSpecialWord = candidateSpecialWord,
-                specialFreq = specialFreq,
-                specialUniqueChars = specialUniqueChars,
-                targetLetterCount = targetLetterCount
-            ) ?: continue
-
-            val bonusFreq = WordDiscoveryEngine.computeLetterFrequencies(candidateBonusWord.asIterable())
-
-            // 3. Construct guaranteed letter pool
-            val lettersList = mutableListOf<Char>()
-            if (allowLetterReuse) {
-                lettersList.addAll(specialUniqueChars + bonusFreq.keys)
-                var fillerGuard = 0
-                while (lettersList.size < targetLetterCount && fillerGuard < 40) {
-                    fillerGuard++
-                    val filler = letterGenerator.generateLetterCollection(1).first().char
-                    if (!lettersList.contains(filler)) {
-                        lettersList.add(filler)
-                    }
-                }
-                // Safety fallback if pool still short
-                while (lettersList.size < targetLetterCount) {
-                    val filler = letterGenerator.generateLetterCollection(1).first().char
-                    lettersList.add(filler)
-                }
+            // 3. Draw a random Bonus Word; keep ONLY if union with Special(s) <= 8, else drop Bonus
+            val bonusPool = eligibleWords.filter {
+                it != candidateSpecialWord && it != candidateSecondSpecialWord
+            }
+            val drawnBonusWord = if (bonusPool.isNotEmpty()) {
+                bonusPool[random.nextInt(bonusPool.size)]
             } else {
-                val combinedFreq = computeCombinedFrequencies(specialFreq, bonusFreq)
-                for ((char, count) in combinedFreq) {
-                    repeat(count) { lettersList.add(char) }
-                }
-                while (lettersList.size < targetLetterCount) {
-                    val filler = letterGenerator.generateLetterCollection(1).first().char
-                    lettersList.add(filler)
-                }
+                ""
+            }
+            val candidateBonusWord = if (drawnBonusWord.isNotEmpty()) {
+                val bonusUniqueChars = uniqueCharCache[drawnBonusWord].orEmpty()
+                val unionSize = (combinedUniqueChars + bonusUniqueChars).size
+                if (unionSize <= MAX_WHEEL_SLOTS) drawnBonusWord else ""
+            } else {
+                ""
             }
 
-            // Shuffle letters to obscure direct word reading
+            if (candidateBonusWord.isNotEmpty()) {
+                combinedUniqueChars.addAll(uniqueCharCache[candidateBonusWord].orEmpty())
+            }
+
+            val lettersList = combinedUniqueChars.toMutableList()
             lettersList.shuffle(random)
 
             val letterItems = lettersList.map { char ->
@@ -131,28 +231,49 @@ class StageGenerationEngine(
                 )
             }
 
-            // 4. Find all valid dictionary words constructible from these letters
+            // 4. Find all valid dictionary words constructible from these unique wheel letters (reuse enabled)
             val allConstructible = discoveryEngine.findConstructibleWords(
                 letters = letterItems,
                 discoveredWords = discoveredWords,
-                allowReuse = allowLetterReuse,
+                allowReuse = true,
                 minWordLength = minWordLength
             )
 
-            // Verify both Special and Bonus words are constructible
-            if (!allConstructible.contains(candidateSpecialWord) || !allConstructible.contains(candidateBonusWord)) {
+            if (!allConstructible.contains(candidateSpecialWord)) {
+                continue
+            }
+            val verifiedSecondSpecial = if (
+                candidateSecondSpecialWord.isNotEmpty() && allConstructible.contains(candidateSecondSpecialWord)
+            ) {
+                candidateSecondSpecialWord
+            } else {
+                ""
+            }
+            if (requiredSpecials >= 2 && strictTargetLength && verifiedSecondSpecial.isEmpty()) {
                 continue
             }
 
-            val regularWords = allConstructible.filter { it != candidateSpecialWord && it != candidateBonusWord }
+            val verifiedBonusWord = if (
+                candidateBonusWord.isNotEmpty() && allConstructible.contains(candidateBonusWord)
+            ) {
+                candidateBonusWord
+            } else {
+                ""
+            }
 
-            // 5. Build Stage and Word Entities
+            val regularWords = allConstructible.filter {
+                it != candidateSpecialWord &&
+                    (verifiedSecondSpecial.isEmpty() || it != verifiedSecondSpecial) &&
+                    (verifiedBonusWord.isEmpty() || it != verifiedBonusWord)
+            }
+
+            // 5. Persist Stage and Word Entities (zero schema change: both specials use WordRole.SPECIAL)
             val lettersRaw = letterItems.joinToString("") { it.char.toString() }
             val stageEntity = StageEntity(
                 stageNumber = stageNumber,
                 lettersRaw = lettersRaw,
                 specialWord = candidateSpecialWord,
-                bonusWord = candidateBonusWord,
+                bonusWord = verifiedBonusWord,
                 totalConstructibleWordsCount = allConstructible.size,
                 scoreEarned = 0L,
                 isCompleted = false
@@ -166,13 +287,24 @@ class StageGenerationEngine(
                     wordRole = WordRole.SPECIAL
                 )
             )
-            stageWords.add(
-                StageWordEntity(
-                    stageId = 0L,
-                    normalizedWord = candidateBonusWord,
-                    wordRole = WordRole.BONUS
+            if (verifiedSecondSpecial.isNotEmpty()) {
+                stageWords.add(
+                    StageWordEntity(
+                        stageId = 0L,
+                        normalizedWord = verifiedSecondSpecial,
+                        wordRole = WordRole.SPECIAL
+                    )
                 )
-            )
+            }
+            if (verifiedBonusWord.isNotEmpty()) {
+                stageWords.add(
+                    StageWordEntity(
+                        stageId = 0L,
+                        normalizedWord = verifiedBonusWord,
+                        wordRole = WordRole.BONUS
+                    )
+                )
+            }
             regularWords.forEach { regWord ->
                 stageWords.add(
                     StageWordEntity(
@@ -192,9 +324,10 @@ class StageGenerationEngine(
                     stageNumber = stageNumber,
                     letters = letterItems,
                     specialWord = candidateSpecialWord,
-                    bonusWord = candidateBonusWord,
+                    bonusWord = verifiedBonusWord,
                     regularWords = regularWords,
-                    allConstructibleWords = allConstructible
+                    allConstructibleWords = allConstructible,
+                    secondSpecialWord = verifiedSecondSpecial
                 )
             } catch (e: Exception) {
                 StageGenerationResult.Failure(
@@ -208,18 +341,17 @@ class StageGenerationEngine(
         return StageGenerationResult.Failure(
             reason = StageGenerationFailure.EXCEEDED_MAX_ATTEMPTS,
             attemptsCount = attempts,
-            diagnosticInfo = "Exceeded max attempts ($maxAttempts) generating stage $stageNumber"
+            diagnosticInfo = "Exceeded max attempts ($maxSearch) generating stage $stageNumber"
         )
     }
 
-    private fun computeCombinedFrequencies(
-        freq1: Map<Char, Int>,
-        freq2: Map<Char, Int>
-    ): Map<Char, Int> {
-        val result = mutableMapOf<Char, Int>()
-        val allKeys = freq1.keys + freq2.keys
-        for (k in allKeys) {
-            result[k] = maxOf(freq1.getOrDefault(k, 0), freq2.getOrDefault(k, 0))
+    private fun extractUniqueVisibleChars(word: String): Set<Char> {
+        val result = LinkedHashSet<Char>()
+        for (i in 0 until word.length) {
+            val c = word[i]
+            if (c != PersianNormalizer.ZWNJ && !c.isWhitespace()) {
+                result.add(c)
+            }
         }
         return result
     }
@@ -235,57 +367,29 @@ class StageGenerationEngine(
         return count
     }
 
-    private fun pickBonusCandidate(
-        eligibleWords: List<String>,
-        candidateSpecialWord: String,
-        specialFreq: Map<Char, Int>,
-        specialUniqueChars: Set<Char>,
-        targetLetterCount: Int
-    ): String? {
-        val sampleLimit = minOf(250, eligibleWords.size)
-        for (i in 0 until sampleLimit) {
-            val candidate = eligibleWords[random.nextInt(eligibleWords.size)]
-            if (isEligibleBonusCandidate(candidate, candidateSpecialWord, specialFreq, specialUniqueChars, targetLetterCount)) {
-                return candidate
-            }
-        }
-        val fallback = eligibleWords.filter { word ->
-            isEligibleBonusCandidate(word, candidateSpecialWord, specialFreq, specialUniqueChars, targetLetterCount)
-        }
-        if (fallback.isEmpty()) return null
-        return fallback[random.nextInt(fallback.size)]
-    }
+    companion object {
+        const val MAX_WHEEL_SLOTS = 8
 
-    private fun isEligibleBonusCandidate(
-        word: String,
-        candidateSpecialWord: String,
-        specialFreq: Map<Char, Int>,
-        specialUniqueChars: Set<Char>,
-        targetLetterCount: Int
-    ): Boolean {
-        if (word == candidateSpecialWord) return false
-        val bonusFreq = WordDiscoveryEngine.computeLetterFrequencies(word.asIterable())
-        val combinedCount = if (allowLetterReuse) {
-            var uniqueCount = specialUniqueChars.size
-            for (c in bonusFreq.keys) {
-                if (!specialUniqueChars.contains(c)) uniqueCount++
-            }
-            uniqueCount
-        } else {
-            computeCombinedLetterCount(specialFreq, bonusFreq)
+        /**
+         * Required visible letter count for the Special Word(s) on [stageNumber]:
+         *  - 1..10  -> 4 letters
+         *  - 11..20 -> 5 letters
+         *  - 21..30 -> 6 letters
+         *  - 31..40 -> 7 letters
+         *  - 41..50 -> 8 letters
+         *  - 51+    -> cycles back every 10 stages (51..60 -> 4, 61..70 -> 5, ...)
+         */
+        fun requiredSpecialWordLength(stageNumber: Long): Int {
+            val tier = (((stageNumber - 1L).coerceAtLeast(0L)) % 50L) / 10L
+            return 4 + tier.toInt()
         }
-        return combinedCount in 2..targetLetterCount
-    }
 
-    private fun computeCombinedLetterCount(
-        freq1: Map<Char, Int>,
-        freq2: Map<Char, Int>
-    ): Int {
-        val allKeys = freq1.keys + freq2.keys
-        var total = 0
-        for (k in allKeys) {
-            total += maxOf(freq1.getOrDefault(k, 0), freq2.getOrDefault(k, 0))
-        }
-        return total
+        /** Stages 1..50 have 1 special word; stages 51+ have 2 special words. */
+        fun requiredSpecialWordCount(stageNumber: Long): Int =
+            if (stageNumber >= 51L) 2 else 1
+
+        /** Stages 1..50 grant 2 hints; stages 51+ grant 4 hints. */
+        fun maxHintsForStage(stageNumber: Long): Int =
+            if (stageNumber >= 51L) 4 else 2
     }
 }

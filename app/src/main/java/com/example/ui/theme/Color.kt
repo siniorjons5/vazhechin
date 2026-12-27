@@ -102,4 +102,4 @@ val NightTileBlue = Color(0xFF28465A)
 val NightWarmAmberFilter = Color(0xFFFFA726)
 val NightRestBannerBg = Color(0xFF2B2219)
 val DayRestBannerBg = Color(0xFFFFF4DC)
-
+val HintGreenBadge = Color(0xFF157A3E)

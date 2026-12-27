@@ -45,6 +45,8 @@ fun PersianBackground(
     modifier: Modifier = Modifier,
     isNightMode: Boolean = false,
     @DrawableRes nightBackgroundRes: Int? = null,
+    @DrawableRes dayBackgroundRes: Int? = null,
+    isCleanParchment: Boolean = false,
     content: @Composable BoxScope.() -> Unit
 ) {
     val topColor = if (isNightMode) NightBgTop else ParchmentTop
@@ -52,6 +54,8 @@ fun PersianBackground(
     val bottomColor = if (isNightMode) NightBgBottom else ParchmentBottom
     val tileGold = if (isNightMode) NightTileGold else TileSoftGold
     val tileBlue = if (isNightMode) NightTileBlue else TileSoftBlue
+
+    val activeImageRes = if (isNightMode) nightBackgroundRes else dayBackgroundRes
 
     Box(
         modifier = modifier
@@ -62,19 +66,28 @@ fun PersianBackground(
                 )
             )
     ) {
-        if (isNightMode && nightBackgroundRes != null) {
+        if (activeImageRes != null) {
             Image(
-                painter = painterResource(id = nightBackgroundRes),
+                painter = painterResource(id = activeImageRes),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-            // Soft calming veil keeps foreground Persian letters crisp
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(NightBgMid.copy(alpha = 0.28f))
-            )
+            // Keep clean parchment pure; apply only a very gentle readability veil on rich illustrations
+            val veilColor = if (isNightMode) {
+                NightBgMid.copy(alpha = 0.24f)
+            } else if (isCleanParchment) {
+                Color.Transparent
+            } else {
+                ParchmentMid.copy(alpha = 0.16f)
+            }
+            if (veilColor.alpha > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(veilColor)
+                )
+            }
         } else {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val tileSize = 72.dp.toPx()

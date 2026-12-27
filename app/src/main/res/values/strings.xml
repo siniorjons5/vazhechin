@@ -89,4 +89,78 @@
     <string name="settings_warm_filter_title">فیلتر نور گرم در شب</string>
     <string name="settings_warm_filter_subtitle">کاهش ملایم نور آبی هنگام فعال بودن تم تاریک</string>
     <string name="eye_rest_banner_message">۲۰ دقیقه گذشت! ۲۰ ثانیه به یک نقطه دور نگاه کن تا چشمت خسته نشه.</string>
+
+    <!-- Wheel Skin Selector -->
+    <string name="settings_wheel_skin_section">طرح دایره و چرخ حروف</string>
+    <string name="settings_wheel_skin_title">انتخاب طرح چرخ</string>
+    <string name="settings_wheel_skin_subtitle">یکی از ۶ طرح چرخ ۸‌خانه‌ای جواهری را انتخاب کنید</string>
+    <string name="wheel_skin_selected_format">انتخاب‌شده: %1$s</string>
+
+    <!-- Word Bank Manager -->
+    <string name="settings_word_bank_section">مدیریت واژگان</string>
+    <string name="settings_word_bank_title">مدیریت بانک کلمات</string>
+    <string name="settings_word_bank_subtitle_format">%1$s واژه فعال در بانک کلمات</string>
+    <string name="manage_word_bank_button">مشاهده و حذف کلمات</string>
+    <string name="word_bank_title">بانک کلمات</string>
+    <string name="word_bank_selected_count_format">%1$s کلمه انتخاب شده</string>
+    <string name="word_bank_search_hint">جستجو در بانک کلمات…</string>
+    <string name="word_bank_clear_search">پاک کردن جستجو</string>
+    <string name="word_bank_filter_all">همه</string>
+    <string name="word_bank_filter_length_format">%1$s حرفی</string>
+    <string name="word_bank_filter_six_plus">۶+ حرفی</string>
+    <string name="word_bank_select_all">انتخاب همه</string>
+    <string name="word_bank_clear_selection">لغو انتخاب</string>
+    <string name="word_bank_matching_count_format">%1$s واژه</string>
+    <string name="word_bank_empty_message">کلمه‌ای با این جستجو یا فیلتر پیدا نشد.</string>
+    <string name="word_bank_delete_fab_format">حذف (%1$s)</string>
+    <string name="word_bank_delete_fab_description">حذف کلمات انتخاب‌شده</string>
+    <string name="word_bank_delete_dialog_title">حذف از بانک کلمات</string>
+    <string name="word_bank_delete_dialog_message_format">آیا مطمئن هستید که می‌خواهید %1$s کلمه انتخاب‌شده را از بانک کلمات حذف کنید؟ این کلمات دیگر در مراحل بازی نمایش داده نمی‌شوند.</string>
+    <string name="word_bank_confirm_delete">حذف نهایی</string>
+    <string name="word_bank_cancel">انصراف</string>
+    <string name="word_bank_deleted_snackbar_format">%1$s کلمه از بانک حذف شد</string>
+    <string name="word_bank_restore_action">بازگردانی حذف‌شده‌ها</string>
+    <string name="word_bank_restore_dialog_title">بازگردانی کلمات حذف‌شده</string>
+    <string name="word_bank_restore_dialog_message_format">همه %1$s کلمه حذف‌شده دوباره به بانک کلمات بازگردانده می‌شوند. ادامه می‌دهید؟</string>
+    <string name="word_bank_restore_confirm">بازگردانی همه</string>
+    <string name="word_bank_restored_snackbar">همه کلمات حذف‌شده بازگردانده شدند</string>
+    <string name="word_bank_selection_hint">برای انتخاب چندگانه و حذف، روی کلمات بزنید</string>
+
+    <!-- Paid New Word & Continue/Restart Prompt -->
+    <string name="new_word_paid_button_format">کلمه جدید • %1$s سکه</string>
+    <string name="new_word_paid_button_desc">دریافت کلمه جدید با پرداخت سکه طلا</string>
+    <string name="skip_word_dialog_title">دریافت کلمه جدید</string>
+    <string name="skip_word_dialog_message_format">هر کلمه جدید دو برابر ارزش کلمات این مرحله (%1$s سکه طلا) از حساب شما کم می‌کند.\n\nموجودی فعلی شما: %2$s سکه طلا</string>
+    <string name="skip_word_confirm_button">دریافت کلمه جدید</string>
+    <string name="insufficient_coins_dialog_title">سکه طلا کافی نیست</string>
+    <string name="insufficient_coins_dialog_message_format">برای دریافت کلمه جدید به %1$s سکه طلا نیاز دارید، اما موجودی شما %2$s سکه است.\n\nمی‌توانید همین مرحله را ادامه دهید یا از صفحه اول بازی را از نو شروع کنید.</string>
+    <string name="insufficient_coins_go_home_button">صفحه ادامه یا شروع مجدد</string>
+    <string name="insufficient_coins_keep_playing_button">ادامه همین مرحله</string>
+    <string name="continue_prompt_status_format">مرحله %1$s • %2$s سکه طلا</string>
+    <string name="continue_game_button_desc">ادامه بازی قبلی</string>
+    <string name="restart_game_button_desc">شروع مجدد از مرحله اول</string>
+
+    <!-- Advanced Sound Settings -->
+    <string name="settings_sound_section">تنظیمات صدا و موسیقی</string>
+    <string name="settings_sound_title">میکسر پیشرفته صدا</string>
+    <string name="settings_sound_subtitle_muted">همه صداها خاموش است</string>
+    <string name="settings_sound_subtitle_format">کل: %1$s٪ • موسیقی: %2$s٪ • افکت: %3$s٪</string>
+    <string name="sound_settings_title">تنظیمات صدا</string>
+    <string name="sound_master_label">صدای کل</string>
+    <string name="sound_music_label">موسیقی</string>
+    <string name="sound_sfx_label">افکت‌های صوتی</string>
+    <string name="sound_music_on_description">موسیقی روشن</string>
+    <string name="sound_music_off_description">موسیقی خاموش</string>
+    <string name="sound_sfx_on_description">افکت صوتی روشن</string>
+    <string name="sound_sfx_off_description">افکت صوتی خاموش</string>
+    <string name="sound_volume_increase_desc">افزایش صدا</string>
+    <string name="sound_volume_decrease_desc">کاهش صدا</string>
+    <string name="sound_status_muted">صدای بازی کاملاً قطع است</string>
+    <string name="sound_status_channels_off">موسیقی و افکت‌های صوتی خاموش هستند</string>
+    <string name="sound_status_summary_format">صدای کل روی %1$s٪ تنظیم شده است</string>
+
+    <!-- Dual Specials & Stage Navigation -->
+    <string name="previous_stage_button">برگشت به مرحله قبل</string>
+    <string name="special_word_1_title">کلمه ویژه ۱</string>
+    <string name="special_word_2_title">کلمه ویژه ۲</string>
 </resources>

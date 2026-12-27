@@ -51,6 +51,12 @@ interface VocabularyDao {
     @Query("UPDATE vocabulary_lifecycle SET status = 'DISCOVERED', activeStageId = NULL, activeLevelId = NULL, discoveredAtTimestamp = :timestamp, updatedAt = :timestamp WHERE normalizedWord IN (:words)")
     suspend fun markWordsDiscovered(words: List<String>, timestamp: Long = System.currentTimeMillis()): Int
 
+    @Query("DELETE FROM vocabulary_lifecycle WHERE normalizedWord IN (:words)")
+    suspend fun deleteWords(words: List<String>): Int
+
+    @Query("UPDATE vocabulary_lifecycle SET status = 'AVAILABLE', activeStageId = NULL, activeLevelId = NULL, discoveredAtTimestamp = NULL, updatedAt = :updatedAt")
+    suspend fun resetAllWordsToAvailable(updatedAt: Long = System.currentTimeMillis()): Int
+
     @Transaction
     suspend fun transitionWordsToActive(stageId: Long, words: List<String>) {
         updateWordsStatus(

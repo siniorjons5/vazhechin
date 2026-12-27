@@ -16,6 +16,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -45,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -80,10 +84,12 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ui.theme.AmberCardMid
 import com.example.ui.theme.CrimsonDeep
 import com.example.ui.theme.CrimsonMid
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.HintGreenBadge
 import com.example.ui.theme.GoldRich
 import com.example.ui.theme.GoldShadow
 import com.example.ui.theme.InkDarkBrown
@@ -111,11 +117,13 @@ import com.example.wordchin.presentation.GameUiState
 import com.example.wordchin.presentation.GameViewModel
 import com.example.wordchin.presentation.ui.components.OrnateCircleSpriteButton
 import com.example.wordchin.presentation.ui.components.OrnateCoinPill
+import com.example.wordchin.presentation.ui.components.OrnateSoundSettingsDialog
 import com.example.wordchin.presentation.ui.components.OrnateStageCrest
 import com.example.wordchin.presentation.ui.components.PersianBackground
 import com.example.wordchin.presentation.ui.components.PersianDigits
 import com.example.wordchin.presentation.ui.components.PersianLetterWheel
 import com.example.wordchin.presentation.ui.components.StageObjectiveBoard
+import com.example.wordchin.presentation.audio.BindBackgroundMusic
 import com.example.wordchin.presentation.ui.theme.NightBackdropRegistry
 import com.example.wordchin.presentation.ui.theme.rememberEffectiveNightMode
 import kotlinx.coroutines.delay
@@ -131,6 +139,12 @@ fun WordchinApp(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isNightMode = rememberEffectiveNightMode(uiState.darkModePreference)
+    BindBackgroundMusic(
+        soundEnabled = uiState.soundEnabled,
+        masterVolume = uiState.masterVolume,
+        musicEnabled = uiState.musicEnabled,
+        musicVolume = uiState.musicVolume
+    )
 
     WordchinTheme(darkTheme = isNightMode) {
         when (uiState.currentScreen) {
@@ -141,6 +155,7 @@ fun WordchinApp(
                     warmFilterEnabled = uiState.warmFilterEnabled,
                     onStartMode = { mode -> viewModel.onEvent(GameUiEvent.StartMode(mode)) },
                     onOpenSettings = { viewModel.onEvent(GameUiEvent.OpenSettings) },
+                    onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank) },
                     onRefreshStats = { viewModel.onEvent(GameUiEvent.RefreshStats) },
                     modifier = modifier
                 )
@@ -150,10 +165,41 @@ fun WordchinApp(
                     darkModePreference = uiState.darkModePreference,
                     eyeRestReminderEnabled = uiState.eyeRestReminderEnabled,
                     warmFilterEnabled = uiState.warmFilterEnabled,
+                    selectedWheelSkinId = uiState.selectedWheelSkinId,
+                    totalWordCount = uiState.totalDictionarySize,
+                    soundEnabled = uiState.soundEnabled,
+                    masterVolume = uiState.masterVolume,
+                    musicEnabled = uiState.musicEnabled,
+                    musicVolume = uiState.musicVolume,
+                    sfxEnabled = uiState.sfxEnabled,
+                    sfxVolume = uiState.sfxVolume,
                     onDarkModeChange = { viewModel.onEvent(GameUiEvent.SetDarkModePreference(it)) },
                     onEyeRestReminderChange = { viewModel.onEvent(GameUiEvent.SetEyeRestReminderEnabled(it)) },
                     onWarmFilterChange = { viewModel.onEvent(GameUiEvent.SetWarmFilterEnabled(it)) },
+                    onWheelSkinChange = { viewModel.onEvent(GameUiEvent.SelectWheelSkin(it)) },
+                    onOpenSoundSettings = { viewModel.onEvent(GameUiEvent.OpenSoundSettings) },
+                    onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank) },
                     onBack = { viewModel.onEvent(GameUiEvent.NavigateBack) },
+                    modifier = modifier
+                )
+            }
+            AppScreen.WORD_BANK -> {
+                WordBankScreen(
+                    words = uiState.wordBankWords,
+                    deletedWordsCount = uiState.deletedWordsCount,
+                    isLoading = uiState.isUpdatingWordBank,
+                    onDeleteWords = { words -> viewModel.onEvent(GameUiEvent.DeleteWords(words)) },
+                    onRestoreAll = { viewModel.onEvent(GameUiEvent.RestoreDeletedWords) },
+                    onBack = { viewModel.onEvent(GameUiEvent.NavigateBack) },
+                    modifier = modifier
+                )
+            }
+            AppScreen.CONTINUE_PROMPT -> {
+                ContinuePromptScreen(
+                    stageNumber = uiState.currentStageNumber,
+                    currentCoins = uiState.totalScore,
+                    onContinue = { viewModel.onEvent(GameUiEvent.ContinueGame) },
+                    onRestart = { viewModel.onEvent(GameUiEvent.RestartGameFromZero) },
                     modifier = modifier
                 )
             }
@@ -165,6 +211,24 @@ fun WordchinApp(
                     modifier = modifier
                 )
             }
+        }
+
+        if (uiState.showSoundSettingsDialog) {
+            OrnateSoundSettingsDialog(
+                soundEnabled = uiState.soundEnabled,
+                masterVolume = uiState.masterVolume,
+                musicEnabled = uiState.musicEnabled,
+                musicVolume = uiState.musicVolume,
+                sfxEnabled = uiState.sfxEnabled,
+                sfxVolume = uiState.sfxVolume,
+                onToggleMasterSound = { viewModel.onEvent(GameUiEvent.ToggleSound) },
+                onMasterVolumeChange = { viewModel.onEvent(GameUiEvent.SetMasterVolume(it)) },
+                onToggleMusic = { viewModel.onEvent(GameUiEvent.SetMusicEnabled(!uiState.musicEnabled)) },
+                onMusicVolumeChange = { viewModel.onEvent(GameUiEvent.SetMusicVolume(it)) },
+                onToggleSfx = { viewModel.onEvent(GameUiEvent.SetSfxEnabled(!uiState.sfxEnabled)) },
+                onSfxVolumeChange = { viewModel.onEvent(GameUiEvent.SetSfxVolume(it)) },
+                onDismiss = { viewModel.onEvent(GameUiEvent.DismissSoundSettings) }
+            )
         }
     }
 }
@@ -188,8 +252,14 @@ fun WordchinGameScreen(
         viewModel.onEvent(GameUiEvent.NavigateBack)
     }
 
-    val nightBgRes = remember(uiState.currentStageNumber) {
-        NightBackdropRegistry.pickNightGameplayBackground(uiState.currentStageNumber)
+    val lastBackdropHolder = remember { arrayOfNulls<Int>(1) }
+    val activeBackdrop = remember(uiState.currentStageNumber, isNightMode) {
+        val picked = NightBackdropRegistry.pickRandomBackdrop(
+            isNightMode = isNightMode,
+            excludeResId = lastBackdropHolder[0]
+        )
+        lastBackdropHolder[0] = picked.resId
+        picked
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -200,7 +270,9 @@ fun WordchinGameScreen(
         ) { paddingValues ->
             PersianBackground(
                 isNightMode = isNightMode,
-                nightBackgroundRes = nightBgRes,
+                nightBackgroundRes = if (activeBackdrop.isNight) activeBackdrop.resId else null,
+                dayBackgroundRes = if (!activeBackdrop.isNight) activeBackdrop.resId else null,
+                isCleanParchment = activeBackdrop.isCleanParchment,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
@@ -215,131 +287,166 @@ fun WordchinGameScreen(
                     if (uiState.isLoadingStage) {
                         OrnateLoadingView(message = uiState.loadingMessage)
                     } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = 560.dp)
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        BoxWithConstraints(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter
                         ) {
-                            // 1. Top Ornate Header Bar
-                            OrnateGameplayHeader(
-                                stageNumber = uiState.currentStageNumber,
-                                coins = uiState.totalScore,
-                                gameMode = uiState.gameMode,
-                                soundEnabled = uiState.soundEnabled,
-                                onGoHome = { viewModel.onEvent(GameUiEvent.GoHome) },
-                                onOpenSettings = { viewModel.onEvent(GameUiEvent.OpenSettings) },
-                                onToggleSound = { viewModel.onEvent(GameUiEvent.ToggleSound) }
-                            )
-
-                            // Optional compact Duel Scoreboard when in 2-player local Duel mode
-                            if (uiState.gameMode == GameMode.DUEL) {
-                                DuelScoreBar(
-                                    activePlayer = uiState.duelActivePlayer,
-                                    player1Score = uiState.duelPlayer1Score,
-                                    player2Score = uiState.duelPlayer2Score
-                                )
-                            }
-
-                            // 2. Ornate Lapis & Parchment Stage Objective Board
-                            val isFirstStage = uiState.currentStageNumber == 1L
-                            StageObjectiveBoard(
-                                specialWordText = uiState.specialWordText,
-                                specialWordFound = uiState.specialWordFound,
-                                revealedSpecialIndices = uiState.revealedSpecialIndices,
-                                bonusWordText = uiState.bonusWordText,
-                                bonusWordFound = uiState.bonusWordFound,
-                                hasBonusWord = uiState.bonusWordLength > 0,
-                                foundWords = uiState.foundWords,
-                                isStageCompleted = uiState.isStageCompleted,
-                                isFirstStage = isFirstStage,
-                                isNightMode = isNightMode,
-                                onNextStage = { viewModel.onEvent(GameUiEvent.NextStageTapped) }
-                            )
-
-                            // 3. Feedback Banner (compact floating parchment alert)
-                            AnimatedVisibility(
-                                visible = uiState.feedback != null,
-                                enter = fadeIn(),
-                                exit = fadeOut()
-                            ) {
-                                uiState.feedback?.let { feedback ->
-                                    OrnateFeedbackToast(
-                                        feedback = feedback,
-                                        onDismiss = { viewModel.onEvent(GameUiEvent.DismissFeedbackTapped) }
-                                    )
-                                }
-                            }
-
-                            // 4. Ornate Selected Word Bar (sprite with teal check & X button)
-                            OrnateWordInputBar(
-                                selectedWord = uiState.selectedWord,
-                                showPlaceholderHint = isFirstStage,
-                                canSubmit = uiState.canSubmit && !uiState.isStageCompleted && !uiState.isTimeUp,
-                                canClearOrBackspace = uiState.canBackspace && !uiState.isStageCompleted && !uiState.isTimeUp,
-                                onSubmit = { viewModel.onEvent(GameUiEvent.SubmitTapped) },
-                                onBackspace = { viewModel.onEvent(GameUiEvent.BackspaceTapped) },
-                                onClearAll = { viewModel.onEvent(GameUiEvent.ClearTapped) }
-                            )
-
-                            // 5. Bottom Play Deck: System Clock | Full-Area Interactive Spinner Wheel | 2-Hint Button
-                            Box(
+                            val minViewportHeight = maxHeight
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(320.dp)
-                                    .padding(top = 4.dp, bottom = 10.dp),
-                                contentAlignment = Alignment.Center
+                                    .widthIn(max = 560.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .heightIn(min = minViewportHeight)
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.SpaceBetween
                             ) {
-                                // Right side in RTL (start) -> 2-Hint Button (no carry-over)
-                                OrnateHintSpriteButton(
-                                    hintsRemaining = uiState.hintsRemaining,
-                                    enabled = !uiState.isStageCompleted &&
-                                        !uiState.specialWordFound &&
-                                        !uiState.isTimeUp &&
-                                        uiState.hintsRemaining > 0,
-                                    onClick = { viewModel.onEvent(GameUiEvent.HintTapped) },
-                                    modifier = Modifier
-                                        .align(Alignment.CenterStart)
-                                        .zIndex(1f)
-                                )
+                                // TOP GROUP: Header + Duel Bar + Permanently Open Objective & Found Words Board
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    // 1. Top Ornate Header Bar
+                                    OrnateGameplayHeader(
+                                        stageNumber = uiState.currentStageNumber,
+                                        coins = uiState.totalScore,
+                                        gameMode = uiState.gameMode,
+                                        soundEnabled = uiState.soundEnabled && uiState.masterVolume > 0.001f,
+                                        onGoHome = { viewModel.onEvent(GameUiEvent.GoHome) },
+                                        onOpenSettings = { viewModel.onEvent(GameUiEvent.OpenSettings) },
+                                        onToggleSound = { viewModel.onEvent(GameUiEvent.OpenSoundSettings) }
+                                    )
 
-                                // Left side in RTL (end) -> Live System Clock (gentle wiggle on 20-min reminder)
-                                OrnateStopwatchBadge(
-                                    countdownSeconds = if (uiState.gameMode == GameMode.TIMED) uiState.remainingSeconds else null,
-                                    isLowTime = uiState.gameMode == GameMode.TIMED && uiState.remainingSeconds <= 15,
-                                    wiggleTrigger = uiState.eyeRestTriggerCount,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterEnd)
-                                        .zIndex(1f)
-                                )
+                                    // Optional compact Duel Scoreboard when in 2-player local Duel mode
+                                    if (uiState.gameMode == GameMode.DUEL) {
+                                        DuelScoreBar(
+                                            activePlayer = uiState.duelActivePlayer,
+                                            player1Score = uiState.duelPlayer1Score,
+                                            player2Score = uiState.duelPlayer2Score
+                                        )
+                                    }
 
-                                // Full-area spinner wheel layer so flung tiles remain inside touchable bounds
-                                PersianLetterWheel(
-                                    letters = uiState.availableLetters,
-                                    enabled = !uiState.isStageCompleted && !uiState.isTimeUp,
-                                    isNightMode = isNightMode,
-                                    onLetterClick = { letterId ->
-                                        viewModel.onEvent(GameUiEvent.LetterTapped(letterId))
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .zIndex(5f)
-                                )
-                            }
+                                    // 2. Ornate Lapis & Parchment Stage Objective Board (Found Words permanently open)
+                                    val isFirstStage = uiState.currentStageNumber == 1L
+                                    StageObjectiveBoard(
+                                        specialWordText = uiState.specialWordText,
+                                        specialWordFound = uiState.specialWordFound,
+                                        revealedSpecialIndices = uiState.revealedSpecialIndices,
+                                        secondSpecialWordText = uiState.secondSpecialWordText,
+                                        secondSpecialWordFound = uiState.secondSpecialWordFound,
+                                        revealedSecondSpecialIndices = uiState.revealedSecondSpecialIndices,
+                                        bonusWordText = uiState.bonusWordText,
+                                        bonusWordFound = uiState.bonusWordFound,
+                                        hasBonusWord = uiState.bonusWordLength > 0,
+                                        foundWords = uiState.foundWords,
+                                        isStageCompleted = uiState.isStageCompleted,
+                                        isFirstStage = isFirstStage,
+                                        isNightMode = isNightMode,
+                                        canGoPreviousStage = uiState.canGoPreviousStage,
+                                        skipWordCostCoins = uiState.skipWordCostCoins,
+                                        onRequestSkipWord = { viewModel.onEvent(GameUiEvent.RequestSkipWord) },
+                                        onPreviousStage = { viewModel.onEvent(GameUiEvent.PreviousStageTapped) },
+                                        onNextStage = { viewModel.onEvent(GameUiEvent.NextStageTapped) }
+                                    )
+                                }
 
-                            // 6. Soft Non-Intrusive 20-20-20 Eye-Rest Reminder below the wheel
-                            AnimatedVisibility(
-                                visible = uiState.showEyeRestReminder,
-                                enter = fadeIn(animationSpec = tween(450)),
-                                exit = fadeOut(animationSpec = tween(450))
-                            ) {
-                                EyeRestReminderBanner(
-                                    isNightMode = isNightMode,
-                                    onDismiss = { viewModel.onEvent(GameUiEvent.DismissEyeRestReminder) }
-                                )
+                                // BOTTOM GROUP: Selected Word Input Bar lowered closer above the 8-slot Wheel
+                                val isFirstStage = uiState.currentStageNumber == 1L
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    OrnateWordInputBar(
+                                        selectedWord = uiState.selectedWord,
+                                        showPlaceholderHint = isFirstStage,
+                                        canSubmit = uiState.canSubmit && !uiState.isTimeUp,
+                                        canClearOrBackspace = uiState.canBackspace && !uiState.isTimeUp,
+                                        onSubmit = { viewModel.onEvent(GameUiEvent.SubmitTapped) },
+                                        onBackspace = { viewModel.onEvent(GameUiEvent.BackspaceTapped) },
+                                        onClearAll = { viewModel.onEvent(GameUiEvent.ClearTapped) }
+                                    )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(44.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = uiState.feedback != null,
+                                            enter = fadeIn(),
+                                            exit = fadeOut()
+                                        ) {
+                                            uiState.feedback?.let { feedback ->
+                                                OrnateFeedbackToast(
+                                                    feedback = feedback,
+                                                    onDismiss = { viewModel.onEvent(GameUiEvent.DismissFeedbackTapped) }
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    // 4. Bottom Play Deck: System Clock | Full-Area 8-Slot Spinner Wheel | Hint Button
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(288.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        // Full-area spinner wheel layer — stays unlocked after stage completion so player can keep finding words!
+                                        PersianLetterWheel(
+                                            letters = uiState.availableLetters,
+                                            enabled = !uiState.isTimeUp,
+                                            isNightMode = isNightMode,
+                                            wheelSkinId = uiState.selectedWheelSkinId,
+                                            onLetterClick = { letterId ->
+                                                viewModel.onEvent(GameUiEvent.LetterTapped(letterId))
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .zIndex(5f)
+                                        )
+
+                                        // Right side in RTL (start) -> Hint Button above wheel overlay so taps always register!
+                                        OrnateHintSpriteButton(
+                                            hintsRemaining = uiState.hintsRemaining,
+                                            maxHints = uiState.maxHintsPerStage,
+                                            enabled = !uiState.allSpecialWordsFound &&
+                                                !uiState.isTimeUp,
+                                            onClick = { viewModel.onEvent(GameUiEvent.HintTapped) },
+                                            modifier = Modifier
+                                                .align(Alignment.CenterStart)
+                                                .zIndex(12f)
+                                        )
+
+                                        // Left side in RTL (end) -> Live System Clock (gentle wiggle on 20-min reminder)
+                                        OrnateStopwatchBadge(
+                                            countdownSeconds = if (uiState.gameMode == GameMode.TIMED) uiState.remainingSeconds else null,
+                                            isLowTime = uiState.gameMode == GameMode.TIMED && uiState.remainingSeconds <= 15,
+                                            wiggleTrigger = uiState.eyeRestTriggerCount,
+                                            modifier = Modifier
+                                                .align(Alignment.CenterEnd)
+                                                .zIndex(12f)
+                                        )
+                                    }
+                                }
+
+                                // 5. Soft Non-Intrusive 20-20-20 Eye-Rest Reminder below the wheel
+                                AnimatedVisibility(
+                                    visible = uiState.showEyeRestReminder,
+                                    enter = fadeIn(animationSpec = tween(450)),
+                                    exit = fadeOut(animationSpec = tween(450))
+                                ) {
+                                    EyeRestReminderBanner(
+                                        isNightMode = isNightMode,
+                                        onDismiss = { viewModel.onEvent(GameUiEvent.DismissEyeRestReminder) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -361,6 +468,76 @@ fun WordchinGameScreen(
         TimeUpDialog(
             onRetry = { viewModel.onEvent(GameUiEvent.RetryTimedTapped) },
             onHome = { viewModel.onEvent(GameUiEvent.GoHome) }
+        )
+    }
+
+    if (uiState.showSkipWordConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.onEvent(GameUiEvent.DismissSkipWordDialog) },
+            title = {
+                Text(
+                    text = stringResource(R.string.skip_word_dialog_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.skip_word_dialog_message_format,
+                        PersianDigits.format(uiState.skipWordCostCoins, useGrouping = true),
+                        PersianDigits.format(uiState.totalScore, useGrouping = true)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.onEvent(GameUiEvent.ConfirmSkipWord) },
+                    modifier = Modifier.testTag("confirm_skip_word_button")
+                ) {
+                    Text(stringResource(R.string.skip_word_confirm_button))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.onEvent(GameUiEvent.DismissSkipWordDialog) }) {
+                    Text(stringResource(R.string.word_bank_cancel))
+                }
+            }
+        )
+    }
+
+    if (uiState.showInsufficientCoinsDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.onEvent(GameUiEvent.DismissInsufficientCoinsDialog) },
+            title = {
+                Text(
+                    text = stringResource(R.string.insufficient_coins_dialog_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(
+                        R.string.insufficient_coins_dialog_message_format,
+                        PersianDigits.format(uiState.skipWordCostCoins, useGrouping = true),
+                        PersianDigits.format(uiState.totalScore, useGrouping = true)
+                    ),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.onEvent(GameUiEvent.OpenContinuePrompt) },
+                    modifier = Modifier.testTag("insufficient_coins_continue_prompt_button")
+                ) {
+                    Text(stringResource(R.string.insufficient_coins_go_home_button))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.onEvent(GameUiEvent.DismissInsufficientCoinsDialog) }) {
+                    Text(stringResource(R.string.insufficient_coins_keep_playing_button))
+                }
+            }
         )
     }
 }
@@ -403,13 +580,13 @@ private fun OrnateGameplayHeader(
                     onClick = onOpenSettings
                 )
                 OrnateCircleSpriteButton(
-                    drawableRes = R.drawable.ui_btn_sound,
+                    drawableRes = if (soundEnabled) R.drawable.ui_btn_sound_on else R.drawable.ui_btn_sound_off,
                     contentDescription = stringResource(
                         if (soundEnabled) R.string.sound_button_on_description
                         else R.string.sound_button_off_description
                     ),
                     visualSize = 38.dp,
-                    isMuted = !soundEnabled,
+                    isMuted = false,
                     tag = "sound_toggle_button",
                     onClick = onToggleSound
                 )
@@ -729,15 +906,28 @@ private fun OrnateStopwatchBadge(
 @Composable
 private fun OrnateHintSpriteButton(
     hintsRemaining: Int,
+    maxHints: Int = GameUiState.MAX_HINTS_PER_STAGE,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val greenThreshold = if (maxHints >= 4) 3 else 2
+    val hintDrawableRes = when {
+        hintsRemaining >= greenThreshold -> R.drawable.ui_hint_btn_green
+        hintsRemaining > 0 -> R.drawable.ui_hint_btn_yellow
+        else -> R.drawable.ui_hint_btn_red
+    }
+    val visualAlpha = when {
+        hintsRemaining <= 0 -> 1f
+        enabled -> 1f
+        else -> 0.72f
+    }
+
     Box(
         modifier = modifier
             .testTag("hint_button")
-            .size(width = 68.dp, height = 74.dp)
-            .alpha(if (enabled) 1f else 0.52f)
+            .size(68.dp)
+            .alpha(visualAlpha)
             .clip(CircleShape)
             .clickable(
                 enabled = enabled,
@@ -751,45 +941,11 @@ private fun OrnateHintSpriteButton(
         contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(id = R.drawable.ui_hint_button),
+            painter = painterResource(id = hintDrawableRes),
             contentDescription = stringResource(R.string.hint_button_description),
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
-        Text(
-            text = stringResource(R.string.hint_button_label),
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 12.sp
-            ),
-            color = GoldHighlight,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 14.dp)
-        )
-        // Remaining per-stage hint counter badge (max 2, no carry-over)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 2.dp, end = 4.dp)
-                .size(22.dp)
-                .background(
-                    color = if (hintsRemaining > 0) TurquoiseMid else WalnutDark,
-                    shape = CircleShape
-                )
-                .border(1.5.dp, GoldHighlight, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = PersianDigits.format(hintsRemaining),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Black,
-                    fontSize = 11.sp
-                ),
-                color = Color.White,
-                maxLines = 1
-            )
-        }
     }
 }
 

@@ -35,18 +35,48 @@ object AssetPersianDictionaryLoader {
         return try {
             context.assets.open(assetFileName).use { inputStream ->
                 val loaded = readWords(inputStream)
-                if (loaded.isNotEmpty()) {
-                    Log.d(TAG, "Loaded ${loaded.size} words from assets/$assetFileName")
-                    loaded
-                } else {
-                    Log.w(TAG, "assets/$assetFileName is empty; using built-in fallback vocabulary")
-                    MasterPersianDictionary.MASTER_VOCABULARY.toCollection(LinkedHashSet())
+                val playableCount = loaded.count { word -> countVisibleChars(word) >= MIN_PLAYABLE_WORD_LENGTH }
+                when {
+                    playableCount >= MIN_PLAYABLE_WORDS_COUNT -> {
+                        Log.d(TAG, "Loaded ${loaded.size} words from assets/$assetFileName")
+                        loaded
+                    }
+                    loaded.isNotEmpty() -> {
+                        Log.w(
+                            TAG,
+                            "assets/$assetFileName has only $playableCount playable word(s); merging built-in vocabulary so stages can generate"
+                        )
+                        LinkedHashSet<String>(loaded.size + MasterPersianDictionary.MASTER_VOCABULARY.size).apply {
+                            addAll(loaded)
+                            for (word in MasterPersianDictionary.MASTER_VOCABULARY) {
+                                add(PersianNormalizer.normalize(word))
+                            }
+                        }
+                    }
+                    else -> {
+                        Log.w(TAG, "assets/$assetFileName is empty; using built-in fallback vocabulary")
+                        MasterPersianDictionary.MASTER_VOCABULARY.toCollection(LinkedHashSet())
+                    }
                 }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Failed to read assets/$assetFileName (${e.message}); using built-in fallback vocabulary")
             MasterPersianDictionary.MASTER_VOCABULARY.toCollection(LinkedHashSet())
         }
+    }
+
+    private const val MIN_PLAYABLE_WORD_LENGTH = 3
+    private const val MIN_PLAYABLE_WORDS_COUNT = 2
+
+    private fun countVisibleChars(word: String): Int {
+        var count = 0
+        for (i in 0 until word.length) {
+            val c = word[i]
+            if (c != PersianNormalizer.ZWNJ && !c.isWhitespace()) {
+                count++
+            }
+        }
+        return count
     }
 
     /**
