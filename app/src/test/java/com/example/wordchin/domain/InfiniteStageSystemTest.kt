@@ -207,12 +207,11 @@ class InfiniteStageSystemTest {
     fun testSpecialWordIsConstructibleFromGeneratedLetters() = runBlocking {
         val res = stageEngine.generateStage(1L) as StageGenerationResult.Success
         val specialWord = res.specialWord
-        val letterChars = res.letters.map { it.char }
-        val letterFreq = WordDiscoveryEngine.computeLetterFrequencies(letterChars)
+        val letterChars = res.letters.map { it.char }.toSet()
 
         assertTrue(
             "Special word '$specialWord' must be constructible from generated letters",
-            discoveryEngine.canConstruct(specialWord, letterFreq)
+            discoveryEngine.canConstructWithReuse(specialWord, letterChars)
         )
     }
 
@@ -225,12 +224,11 @@ class InfiniteStageSystemTest {
 
         assertNotEquals("Special Word and Bonus Word must be strictly different", specialWord, bonusWord)
 
-        val letterChars = res.letters.map { it.char }
-        val letterFreq = WordDiscoveryEngine.computeLetterFrequencies(letterChars)
+        val letterChars = res.letters.map { it.char }.toSet()
 
         assertTrue(
             "Bonus word '$bonusWord' must be constructible from generated letters",
-            discoveryEngine.canConstruct(bonusWord, letterFreq)
+            discoveryEngine.canConstructWithReuse(bonusWord, letterChars)
         )
     }
 

@@ -1,6 +1,8 @@
 package com.example.wordchin.presentation.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -14,7 +16,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.example.ui.theme.NightBgBottom
+import com.example.ui.theme.NightBgMid
+import com.example.ui.theme.NightBgTop
+import com.example.ui.theme.NightTileBlue
+import com.example.ui.theme.NightTileGold
 import com.example.ui.theme.ParchmentBottom
 import com.example.ui.theme.ParchmentMid
 import com.example.ui.theme.ParchmentTop
@@ -25,80 +34,116 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Shared warm parchment background with subtle Persian geometric star-tile corner accents.
+ * Shared warm Persian background supporting both daytime parchment and eye-care night mode.
+ *
+ * When [isNightMode] is true and [nightBackgroundRes] is provided (via NightBackdropRegistry),
+ * the supplied night background artwork is rendered automatically with a soft calming scrim.
+ * Otherwise, a warm dark procedural Persian star-tile backdrop is drawn (avoiding pure black halation).
  */
 @Composable
 fun PersianBackground(
     modifier: Modifier = Modifier,
+    isNightMode: Boolean = false,
+    @DrawableRes nightBackgroundRes: Int? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val topColor = if (isNightMode) NightBgTop else ParchmentTop
+    val midColor = if (isNightMode) NightBgMid else ParchmentMid
+    val bottomColor = if (isNightMode) NightBgBottom else ParchmentBottom
+    val tileGold = if (isNightMode) NightTileGold else TileSoftGold
+    val tileBlue = if (isNightMode) NightTileBlue else TileSoftBlue
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(ParchmentTop, ParchmentMid, ParchmentBottom)
+                    colors = listOf(topColor, midColor, bottomColor)
                 )
             )
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val tileSize = 72.dp.toPx()
+        if (isNightMode && nightBackgroundRes != null) {
+            Image(
+                painter = painterResource(id = nightBackgroundRes),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            // Soft calming veil keeps foreground Persian letters crisp
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(NightBgMid.copy(alpha = 0.28f))
+            )
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val tileSize = 72.dp.toPx()
+                val baseAlpha = if (isNightMode) 0.22f else 0.15f
+                val rosetteWhiteAlpha = if (isNightMode) 0.06f else 0.25f
 
-            // Top-right geometric Persian tile cluster
-            drawStarTile(
-                origin = Offset(size.width - tileSize, 0f),
-                tileSize = tileSize,
-                fill = TileSoftGold.copy(alpha = 0.16f),
-                accent = TileSoftBlue.copy(alpha = 0.14f)
-            )
-            drawStarTile(
-                origin = Offset(size.width - tileSize * 2f, 0f),
-                tileSize = tileSize,
-                fill = TileSoftBlue.copy(alpha = 0.12f),
-                accent = TileSoftGold.copy(alpha = 0.12f)
-            )
-            drawStarTile(
-                origin = Offset(size.width - tileSize, tileSize),
-                tileSize = tileSize,
-                fill = TileSoftBlue.copy(alpha = 0.16f),
-                accent = TileSoftGold.copy(alpha = 0.16f)
-            )
-            drawStarTile(
-                origin = Offset(size.width - tileSize * 1.45f, tileSize * 1.85f),
-                tileSize = tileSize * 0.85f,
-                fill = TileSoftGold.copy(alpha = 0.11f),
-                accent = TileSoftBlue.copy(alpha = 0.09f)
-            )
+                // Top-right geometric Persian tile cluster
+                drawStarTile(
+                    origin = Offset(size.width - tileSize, 0f),
+                    tileSize = tileSize,
+                    fill = tileGold.copy(alpha = baseAlpha),
+                    accent = tileBlue.copy(alpha = baseAlpha * 0.9f),
+                    rosetteFillAlpha = rosetteWhiteAlpha
+                )
+                drawStarTile(
+                    origin = Offset(size.width - tileSize * 2f, 0f),
+                    tileSize = tileSize,
+                    fill = tileBlue.copy(alpha = baseAlpha * 0.8f),
+                    accent = tileGold.copy(alpha = baseAlpha * 0.8f),
+                    rosetteFillAlpha = rosetteWhiteAlpha
+                )
+                drawStarTile(
+                    origin = Offset(size.width - tileSize, tileSize),
+                    tileSize = tileSize,
+                    fill = tileBlue.copy(alpha = baseAlpha),
+                    accent = tileGold.copy(alpha = baseAlpha),
+                    rosetteFillAlpha = rosetteWhiteAlpha
+                )
+                drawStarTile(
+                    origin = Offset(size.width - tileSize * 1.45f, tileSize * 1.85f),
+                    tileSize = tileSize * 0.85f,
+                    fill = tileGold.copy(alpha = baseAlpha * 0.72f),
+                    accent = tileBlue.copy(alpha = baseAlpha * 0.6f),
+                    rosetteFillAlpha = rosetteWhiteAlpha
+                )
 
-            // Bottom-left geometric Persian tile cluster
-            drawStarTile(
-                origin = Offset(0f, size.height - tileSize),
-                tileSize = tileSize,
-                fill = TileSoftBlue.copy(alpha = 0.15f),
-                accent = TileSoftGold.copy(alpha = 0.15f)
-            )
-            drawStarTile(
-                origin = Offset(tileSize, size.height - tileSize),
-                tileSize = tileSize,
-                fill = TileSoftGold.copy(alpha = 0.14f),
-                accent = TileSoftBlue.copy(alpha = 0.12f)
-            )
-            drawStarTile(
-                origin = Offset(0f, size.height - tileSize * 2f),
-                tileSize = tileSize,
-                fill = TileSoftGold.copy(alpha = 0.13f),
-                accent = TileSoftBlue.copy(alpha = 0.12f)
-            )
+                // Bottom-left geometric Persian tile cluster
+                drawStarTile(
+                    origin = Offset(0f, size.height - tileSize),
+                    tileSize = tileSize,
+                    fill = tileBlue.copy(alpha = baseAlpha),
+                    accent = tileGold.copy(alpha = baseAlpha),
+                    rosetteFillAlpha = rosetteWhiteAlpha
+                )
+                drawStarTile(
+                    origin = Offset(tileSize, size.height - tileSize),
+                    tileSize = tileSize,
+                    fill = tileGold.copy(alpha = baseAlpha * 0.92f),
+                    accent = tileBlue.copy(alpha = baseAlpha * 0.8f),
+                    rosetteFillAlpha = rosetteWhiteAlpha
+                )
+                drawStarTile(
+                    origin = Offset(0f, size.height - tileSize * 2f),
+                    tileSize = tileSize,
+                    fill = tileGold.copy(alpha = baseAlpha * 0.86f),
+                    accent = tileBlue.copy(alpha = baseAlpha * 0.8f),
+                    rosetteFillAlpha = rosetteWhiteAlpha
+                )
 
-            // Subtle parchment corner vignette
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color.Transparent, TileSoftGold.copy(alpha = 0.08f)),
-                    center = Offset(size.width / 2f, size.height / 2f),
-                    radius = size.maxDimension * 0.72f
-                ),
-                size = size
-            )
+                // Subtle corner vignette
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.Transparent, tileGold.copy(alpha = if (isNightMode) 0.05f else 0.08f)),
+                        center = Offset(size.width / 2f, size.height / 2f),
+                        radius = size.maxDimension * 0.72f
+                    ),
+                    size = size
+                )
+            }
         }
 
         content()
@@ -109,7 +154,8 @@ private fun DrawScope.drawStarTile(
     origin: Offset,
     tileSize: Float,
     fill: Color,
-    accent: Color
+    accent: Color,
+    rosetteFillAlpha: Float
 ) {
     val gap = 2.dp.toPx()
     val insetOrigin = Offset(origin.x + gap, origin.y + gap)
@@ -141,7 +187,7 @@ private fun DrawScope.drawStarTile(
         if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
     }
     path.close()
-    drawPath(path = path, color = Color.White.copy(alpha = 0.25f))
+    drawPath(path = path, color = Color.White.copy(alpha = rosetteFillAlpha))
     drawPath(path = path, color = accent, style = Stroke(width = 1.dp.toPx()))
 
     // Small center rosette

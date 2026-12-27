@@ -31,7 +31,8 @@ class WordDiscoveryEngine(
     fun findConstructibleWords(
         letters: List<LetterItem>,
         discoveredWords: Set<String> = emptySet(),
-        allowReuse: Boolean = false
+        allowReuse: Boolean = false,
+        minWordLength: Int = 2
     ): List<String> {
         val letterFrequency = computeLetterFrequencies(letters.map { it.char })
         val availableChars = letterFrequency.keys
@@ -64,8 +65,8 @@ class WordDiscoveryEngine(
                 }
             }
 
-            // 2. Skip if shorter than 2 letters, or longer than pool when reuse is disabled
-            if (visibleLength < 2) {
+            // 2. Skip if shorter than minWordLength, or longer than pool when reuse is disabled
+            if (visibleLength < minWordLength) {
                 continue
             }
             if (!allowReuse && visibleLength > totalAvailableLetters) {

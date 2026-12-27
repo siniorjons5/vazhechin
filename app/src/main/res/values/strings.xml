@@ -12,7 +12,7 @@
     <string name="word_accepted_format">آفرین! «%1$s» ثبت شد (+%2$d امتیاز)</string>
     <string name="word_rejected_format">واژه «%1$s» در واژه‌نامه تستی یافت نشد</string>
     <string name="word_duplicate_format">واژه «%1$s» قبلاً ثبت شده است</string>
-    <string name="word_too_short">طول واژه باید حداقل ۲ حرف باشد</string>
+    <string name="word_too_short">طول واژه باید حداقل ۳ حرف باشد</string>
     <string name="no_words_yet">هنوز واژه‌ای ثبت نشده است</string>
     <string name="settings_title">تنظیمات</string>
     <string name="settings_button_description">تنظیمات</string>
@@ -55,6 +55,7 @@
     <string name="stage_objective_title">هدف مرحله</string>
     <string name="special_word_title">کلمه ویژه (صعود)</string>
     <string name="bonus_word_title">کلمه بونوس</string>
+    <string name="mystery_word_hidden">نهفته</string>
     <string name="found_words_ribbon_title">کلمات پیدا شده</string>
     <string name="word_badge_special">ویژه</string>
     <string name="word_badge_bonus">بونوس</string>
@@ -66,7 +67,7 @@
     <string name="sound_button_on_description">صدا روشن</string>
     <string name="sound_button_off_description">صدا خاموش</string>
     <string name="timer_label_seconds">ثانیه</string>
-    <string name="timer_label_elapsed">زمان</string>
+    <string name="timer_label_elapsed">ساعت</string>
     <string name="time_up_title">زمان به پایان رسید!</string>
     <string name="time_up_message">می‌توانید همین مرحله را دوباره با زمان تازه امتحان کنید.</string>
     <string name="retry_stage_button">تلاش مجدد</string>
@@ -75,4 +76,17 @@
     <string name="duel_player_2">بازیکن ۲</string>
     <string name="duel_turn_format">نوبت %1$s</string>
     <string name="duel_next_round_button">راند بعدی دوئل</string>
+
+    <!-- Eye-Care & Night Mode -->
+    <string name="settings_eye_care_section">محافظت از چشم و حالت شب</string>
+    <string name="settings_eye_rest_title">یادآور استراحت چشم (هر ۲۰ دقیقه)</string>
+    <string name="settings_eye_rest_subtitle">تکان نرم ساعت و یادآوری نگاه به فاصله دور</string>
+    <string name="settings_dark_mode_title">تم تاریک و پس‌زمینه شب</string>
+    <string name="settings_dark_mode_subtitle">استفاده از رنگ‌های گرم تیره در محیط یا ساعات تاریک</string>
+    <string name="dark_mode_auto">خودکار</string>
+    <string name="dark_mode_on">روشن</string>
+    <string name="dark_mode_off">خاموش</string>
+    <string name="settings_warm_filter_title">فیلتر نور گرم در شب</string>
+    <string name="settings_warm_filter_subtitle">کاهش ملایم نور آبی هنگام فعال بودن تم تاریک</string>
+    <string name="eye_rest_banner_message">۲۰ دقیقه گذشت! ۲۰ ثانیه به یک نقطه دور نگاه کن تا چشمت خسته نشه.</string>
 </resources>

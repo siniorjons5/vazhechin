@@ -23,7 +23,7 @@ enum class WordRejectionReason {
 }
 
 data class GameSettings(
-    val minWordLength: Int = 2,
+    val minWordLength: Int = 3,
     val maxLettersPool: Int = 12,
     val allowClear: Boolean = true,
     val roundDurationSeconds: Int? = null

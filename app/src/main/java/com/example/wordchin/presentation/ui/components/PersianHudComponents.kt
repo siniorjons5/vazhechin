@@ -97,6 +97,16 @@ object PersianDigits {
             }
         }
     }
+
+    fun formatClock(hour24: Int, minute: Int): String {
+        val hStr = hour24.coerceIn(0, 23).toString().padStart(2, '0')
+        val mStr = minute.coerceIn(0, 59).toString().padStart(2, '0')
+        return buildString {
+            for (c in "$hStr:$mStr") {
+                if (c in '0'..'9') append(digits[c - '0']) else append(c)
+            }
+        }
+    }
 }
 
 /**
@@ -243,7 +253,7 @@ fun OrnateStageCrest(
     Box(
         modifier = modifier
             .widthIn(min = 138.dp, max = 166.dp)
-            .height(66.dp),
+            .height(68.dp),
         contentAlignment = Alignment.Center
     ) {
         Image(
@@ -254,30 +264,36 @@ fun OrnateStageCrest(
         )
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(top = 4.dp)
+            verticalArrangement = Arrangement.spacedBy((-3).dp, Alignment.CenterVertically),
+            modifier = Modifier.padding(bottom = 14.dp)
         ) {
             Text(
                 text = stageLabel,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 16.sp
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(
+                        includeFontPadding = false
+                    )
                 ),
                 color = GoldHighlight,
                 maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(bottom = 1.dp)
+                softWrap = false
             )
             Text(
                 text = subBadgeText,
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp
+                    fontWeight = FontWeight.Black,
+                    fontSize = 15.sp,
+                    lineHeight = 14.sp,
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(
+                        includeFontPadding = false
+                    )
                 ),
                 color = GoldBright,
                 maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.offset(y = (-1).dp)
+                softWrap = false
             )
         }
     }

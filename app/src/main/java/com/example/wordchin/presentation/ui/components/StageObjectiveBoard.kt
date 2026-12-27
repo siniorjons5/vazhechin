@@ -7,8 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,10 +17,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -52,6 +54,9 @@ import com.example.ui.theme.LapisBorderDark
 import com.example.ui.theme.LapisDeep
 import com.example.ui.theme.LapisLight
 import com.example.ui.theme.LapisMid
+import com.example.ui.theme.NightCardBorder
+import com.example.ui.theme.NightCardSurface
+import com.example.ui.theme.NightTextMuted
 import com.example.ui.theme.ParchmentBorder
 import com.example.ui.theme.ParchmentInner
 import com.example.ui.theme.TurquoiseDeep
@@ -63,46 +68,52 @@ import com.example.wordchin.domain.model.FoundWord
 import com.example.wordchin.domain.model.WordRole
 
 /**
- * Ornate Persian lapis-and-parchment Objective Board matching the gameplay mockup.
+ * Ornate Persian lapis-and-parchment Objective Board.
  *
- * Displays:
- * - Floating lapis header plaque («هدف مرحله»)
- * - Gold Special Word tiles (blank until hinted or discovered)
- * - Teal Bonus Word tiles (blank until discovered)
- * - Inner parchment «کلمات پیدا شده» section with role-specific sprite banners
- * - Golden «صعود به مرحله بعد» button once completed
+ * Rules enforced:
+ * - Never reveals the letter count of Special or Bonus words prior to discovery.
+ * - Special and Bonus words appear only after being discovered by the player.
+ * - Revealed hint letters for the Special word appear as standalone chips (no blank slots).
+ * - Found words render in a single horizontally scrollable row.
+ * - Onboarding/tutorial copy renders only on Stage 1.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StageObjectiveBoard(
-    specialWordLength: Int,
     specialWordText: String,
     specialWordFound: Boolean,
     revealedSpecialIndices: Set<Int>,
-    bonusWordLength: Int,
     bonusWordText: String,
     bonusWordFound: Boolean,
+    hasBonusWord: Boolean,
     foundWords: List<FoundWord>,
     isStageCompleted: Boolean,
+    isFirstStage: Boolean,
+    isNightMode: Boolean = false,
     onNextStage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cardSurface = if (isNightMode) NightCardSurface else ParchmentInner
+    val outerBorderBrush = if (isNightMode) {
+        Brush.verticalGradient(listOf(GoldRich.copy(alpha = 0.7f), NightCardBorder, GoldShadow))
+    } else {
+        Brush.verticalGradient(listOf(GoldBright, ParchmentBorder, GoldShadow))
+    }
+
     Box(modifier = modifier.fillMaxWidth()) {
-        // Main Outer Board Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 18.dp)
                 .shadow(8.dp, RoundedCornerShape(22.dp), ambientColor = LapisBorderDark)
                 .clip(RoundedCornerShape(22.dp))
-                .background(ParchmentInner)
+                .background(cardSurface)
                 .border(
                     width = 2.5.dp,
-                    brush = Brush.verticalGradient(listOf(GoldBright, ParchmentBorder, GoldShadow)),
+                    brush = outerBorderBrush,
                     shape = RoundedCornerShape(22.dp)
                 )
         ) {
-            // Top Lapis Blue Objective Zone (Special + Bonus letter tiles)
+            // Top Lapis Blue Objective Zone (Mystery plaques — NO letter counts!)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -110,8 +121,7 @@ fun StageObjectiveBoard(
                         Brush.verticalGradient(listOf(LapisLight, LapisMid, LapisDeep))
                     )
                     .padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -120,7 +130,7 @@ fun StageObjectiveBoard(
                 ) {
                     // Special Word Column (Gold)
                     Column(
-                        modifier = Modifier.weight(1.25f),
+                        modifier = Modifier.weight(1.15f),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -133,39 +143,21 @@ fun StageObjectiveBoard(
                             color = GoldHighlight,
                             maxLines = 1
                         )
-                        Row(
-                            modifier = Modifier
-                                .shadow(4.dp, RoundedCornerShape(10.dp), ambientColor = GoldHighlight)
-                                .border(
-                                    width = 1.5.dp,
-                                    color = GoldHighlight.copy(alpha = 0.85f),
-                                    shape = RoundedCornerShape(10.dp)
-                                )
-                                .background(GoldShadow.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                                .padding(4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            val count = specialWordLength.coerceIn(1, 8)
-                            val tileSize = if (count >= 6) 28.dp else 32.dp
-                            for (i in 0 until count) {
-                                val char = if (specialWordFound || revealedSpecialIndices.contains(i)) {
-                                    specialWordText.getOrNull(i)
-                                } else {
-                                    null
-                                }
-                                ObjectiveLetterTile(
-                                    letter = char,
-                                    isSpecial = true,
-                                    isHighlighted = specialWordFound || revealedSpecialIndices.contains(i),
-                                    tileSize = tileSize
-                                )
-                            }
-                        }
+                        val revealedChars = revealedSpecialIndices
+                            .sorted()
+                            .mapNotNull { specialWordText.getOrNull(it) }
+
+                        MysteryObjectivePlaque(
+                            isSpecial = true,
+                            isFound = specialWordFound,
+                            revealedWord = specialWordText,
+                            hintChars = revealedChars,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
 
                     // Bonus Word Column (Teal)
-                    if (bonusWordLength > 0) {
+                    if (hasBonusWord) {
                         Column(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -180,30 +172,13 @@ fun StageObjectiveBoard(
                                 color = TurquoiseGlow.copy(alpha = 0.92f),
                                 maxLines = 1
                             )
-                            Row(
-                                modifier = Modifier
-                                    .border(
-                                        width = 1.2.dp,
-                                        color = TurquoiseLight.copy(alpha = 0.6f),
-                                        shape = RoundedCornerShape(10.dp)
-                                    )
-                                    .background(TurquoiseDeep.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                                    .padding(4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val count = bonusWordLength.coerceIn(1, 7)
-                                val tileSize = if (count >= 5) 26.dp else 30.dp
-                                for (i in 0 until count) {
-                                    val char = if (bonusWordFound) bonusWordText.getOrNull(i) else null
-                                    ObjectiveLetterTile(
-                                        letter = char,
-                                        isSpecial = false,
-                                        isHighlighted = bonusWordFound,
-                                        tileSize = tileSize
-                                    )
-                                }
-                            }
+                            MysteryObjectivePlaque(
+                                isSpecial = false,
+                                isFound = bonusWordFound,
+                                revealedWord = bonusWordText,
+                                hintChars = emptyList(),
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
@@ -217,7 +192,7 @@ fun StageObjectiveBoard(
                     .background(Brush.horizontalGradient(listOf(GoldShadow, GoldHighlight, GoldShadow)))
             )
 
-            // Bottom Cream Parchment Zone («کلمات پیدا شده»)
+            // Bottom Cream Parchment Zone («کلمات پیدا شده» — single scrollable row)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -225,7 +200,6 @@ fun StageObjectiveBoard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Ribbon Header
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(0.72f)
@@ -249,39 +223,38 @@ fun StageObjectiveBoard(
                 }
 
                 if (foundWords.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.no_found_words_hint),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = InkWarmMuted.copy(alpha = 0.78f),
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                } else {
-                    val specialAndBonus = foundWords.filter { it.role == WordRole.SPECIAL || it.role == WordRole.BONUS }
-                    val regulars = foundWords.filter { it.role == WordRole.REGULAR }
-
-                    if (specialAndBonus.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            specialAndBonus.forEach { found ->
-                                SpecialOrBonusBanner(
-                                    foundWord = found,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
+                    if (isFirstStage) {
+                        Text(
+                            text = stringResource(R.string.no_found_words_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = (if (isNightMode) NightTextMuted else InkWarmMuted).copy(alpha = 0.82f),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.height(10.dp))
                     }
-
-                    if (regulars.isNotEmpty()) {
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            regulars.forEach { found ->
-                                RegularWordBanner(foundWord = found)
+                } else {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .testTag("found_words_row"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        contentPadding = PaddingValues(horizontal = 4.dp)
+                    ) {
+                        items(
+                            items = foundWords,
+                            key = { "${it.role.name}_${it.word}" }
+                        ) { found ->
+                            when (found.role) {
+                                WordRole.SPECIAL, WordRole.BONUS -> {
+                                    SpecialOrBonusBanner(foundWord = found)
+                                }
+                                WordRole.REGULAR -> {
+                                    RegularWordBanner(foundWord = found)
+                                }
                             }
                         }
                     }
@@ -329,40 +302,120 @@ fun StageObjectiveBoard(
 }
 
 @Composable
-private fun ObjectiveLetterTile(
-    letter: Char?,
+private fun MysteryObjectivePlaque(
     isSpecial: Boolean,
-    isHighlighted: Boolean,
-    tileSize: androidx.compose.ui.unit.Dp
+    isFound: Boolean,
+    revealedWord: String,
+    hintChars: List<Char>,
+    modifier: Modifier = Modifier
 ) {
     val bgBrush = if (isSpecial) {
-        Brush.verticalGradient(listOf(GoldHighlight, GoldBright, GoldRich))
+        if (isFound) {
+            Brush.verticalGradient(listOf(GoldHighlight, GoldBright, GoldRich))
+        } else {
+            Brush.verticalGradient(listOf(GoldShadow.copy(alpha = 0.55f), WalnutDark.copy(alpha = 0.65f)))
+        }
     } else {
-        Brush.verticalGradient(listOf(TurquoiseLight, TurquoiseMid, TurquoiseDeep))
+        if (isFound) {
+            Brush.verticalGradient(listOf(TurquoiseLight, TurquoiseMid, TurquoiseDeep))
+        } else {
+            Brush.verticalGradient(listOf(TurquoiseDeep.copy(alpha = 0.65f), LapisDeep.copy(alpha = 0.72f)))
+        }
     }
     val borderColor = if (isSpecial) {
-        if (isHighlighted) Color.White else GoldRich
+        if (isFound) Color.White else GoldHighlight.copy(alpha = 0.85f)
     } else {
-        if (isHighlighted) TurquoiseGlow else TurquoiseDeep
+        if (isFound) TurquoiseGlow else TurquoiseLight.copy(alpha = 0.65f)
     }
 
     Box(
-        modifier = Modifier
-            .size(tileSize)
-            .shadow(if (isHighlighted) 3.dp else 1.dp, RoundedCornerShape(7.dp))
-            .background(bgBrush, RoundedCornerShape(7.dp))
-            .border(1.4.dp, borderColor, RoundedCornerShape(7.dp)),
+        modifier = modifier
+            .height(42.dp)
+            .shadow(if (isFound) 4.dp else 2.dp, RoundedCornerShape(12.dp))
+            .background(bgBrush, RoundedCornerShape(12.dp))
+            .border(width = 1.5.dp, color = borderColor, shape = RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (letter != null) {
-            Text(
-                text = letter.toString(),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Black,
-                    fontSize = 16.sp
-                ),
-                color = if (isSpecial) InkDarkBrown else Color.White
-            )
+        when {
+            isFound -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isSpecial) Icons.Rounded.Star else Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = if (isSpecial) WalnutDark else GoldHighlight,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = revealedWord,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Black,
+                            fontSize = 15.sp
+                        ),
+                        color = if (isSpecial) InkDarkBrown else Color.White,
+                        maxLines = 1
+                    )
+                }
+            }
+            hintChars.isNotEmpty() -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = null,
+                        tint = GoldHighlight,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    hintChars.forEach { ch ->
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .background(
+                                    Brush.verticalGradient(listOf(GoldHighlight, GoldBright, GoldRich)),
+                                    RoundedCornerShape(7.dp)
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(7.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = ch.toString(),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 14.sp
+                                ),
+                                color = InkDarkBrown
+                            )
+                        }
+                    }
+                }
+            }
+            else -> {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = if (isSpecial) GoldHighlight else TurquoiseGlow,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.mystery_word_hidden),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        ),
+                        color = if (isSpecial) GoldHighlight else TurquoiseGlow.copy(alpha = 0.92f),
+                        maxLines = 1
+                    )
+                }
+            }
         }
     }
 }
@@ -380,7 +433,7 @@ private fun SpecialOrBonusBanner(
 
     Box(
         modifier = modifier
-            .height(42.dp)
+            .height(38.dp)
             .clip(RoundedCornerShape(10.dp)),
         contentAlignment = Alignment.Center
     ) {
@@ -388,18 +441,18 @@ private fun SpecialOrBonusBanner(
             painter = painterResource(id = bgRes),
             contentDescription = null,
             contentScale = ContentScale.FillBounds,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.matchParentSize()
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(horizontal = 10.dp)
+            modifier = Modifier.padding(horizontal = 12.dp)
         ) {
             Icon(
                 imageVector = if (isSpecial) Icons.Rounded.Star else Icons.Rounded.AutoAwesome,
                 contentDescription = null,
                 tint = if (isSpecial) WalnutDark else GoldHighlight,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
             Text(
                 text = "${foundWord.word} ($badgeText)",

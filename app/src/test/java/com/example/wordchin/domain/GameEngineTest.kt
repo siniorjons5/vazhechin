@@ -84,22 +84,24 @@ class GameEngineTest {
     fun testInvalidWordRejectionAndLetterRetention() {
         val letters = listOf(
             LetterItem(id = "l1", char = 'و'),
-            LetterItem(id = "l2", char = 'ژ')
+            LetterItem(id = "l2", char = 'ژ'),
+            LetterItem(id = "l3", char = 'ه')
         )
         gameEngine.processEvent(GameEvent.Initialize(letters))
         gameEngine.processEvent(GameEvent.SelectLetter("l1"))
         gameEngine.processEvent(GameEvent.SelectLetter("l2"))
+        gameEngine.processEvent(GameEvent.SelectLetter("l3"))
 
-        // Word "وژ" not in dictionary
+        // 3-letter word "وژه" not in dictionary
         gameEngine.processEvent(GameEvent.SubmitCurrentWord)
         assertTrue(gameEngine.currentState is GameState.WordRejected)
         val rejected = gameEngine.currentState as GameState.WordRejected
         assertEquals(WordRejectionReason.NOT_IN_DICTIONARY, rejected.reason)
 
-        // User can still clear or backspace to edit the selection
+        // User can still clear or backspace to edit the selection in domain engine
         gameEngine.processEvent(GameEvent.DeselectLastLetter)
         val currentPlaying = gameEngine.currentState as GameState.Playing
-        assertEquals(1, currentPlaying.selectedLetters.size)
+        assertEquals(2, currentPlaying.selectedLetters.size)
         assertEquals('و', currentPlaying.selectedLetters.first().char)
     }
 

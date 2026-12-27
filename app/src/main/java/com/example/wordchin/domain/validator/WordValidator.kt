@@ -47,7 +47,7 @@ interface WordValidator {
  */
 class DictionaryWordValidator(
     private val dictionary: WordDictionary,
-    private val minWordLength: Int = 2
+    private val minWordLength: Int = 3
 ) : WordValidator {
 
     override fun normalize(word: String): String {

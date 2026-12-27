@@ -18,17 +18,17 @@ private val DarkColorScheme = darkColorScheme(
     secondary = DarkSecondary,
     onSecondary = DarkOnSecondary,
     secondaryContainer = DarkSecondaryContainer,
-    onSecondaryContainer = DarkSecondaryContainer,
+    onSecondaryContainer = DarkOnSecondaryContainer,
     tertiary = DarkTertiary,
     onTertiary = DarkOnTertiary,
     tertiaryContainer = DarkTertiaryContainer,
     onTertiaryContainer = DarkOnTertiaryContainer,
-    background = DarkBackground,
-    onBackground = DarkOnBackground,
-    surface = DarkSurface,
-    onSurface = DarkOnSurface,
-    surfaceVariant = DarkSurfaceVariant,
-    onSurfaceVariant = DarkOnSurfaceVariant
+    background = NightBgMid,
+    onBackground = NightTextPrimary,
+    surface = NightCardSurface,
+    onSurface = NightTextPrimary,
+    surfaceVariant = NightBgTop,
+    onSurfaceVariant = NightTextMuted
 )
 
 private val LightColorScheme = lightColorScheme(

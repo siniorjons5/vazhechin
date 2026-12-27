@@ -74,12 +74,15 @@ import com.example.ui.theme.GoldRich
 import com.example.ui.theme.InkDarkBrown
 import com.example.ui.theme.LapisDeep
 import com.example.ui.theme.LapisMid
+import com.example.ui.theme.NightBgMid
+import com.example.ui.theme.NightWarmAmberFilter
 import com.example.ui.theme.ParchmentInner
 import com.example.ui.theme.WalnutDark
 import com.example.wordchin.presentation.GameMode
 import com.example.wordchin.presentation.GameUiState
 import com.example.wordchin.presentation.ui.components.PersianBackground
 import com.example.wordchin.presentation.ui.components.PersianDigits
+import com.example.wordchin.presentation.ui.theme.NightBackdropRegistry
 
 /**
  * First / Home Screen displaying the user's exact background (including original 'راز کلمات' title),
@@ -88,6 +91,8 @@ import com.example.wordchin.presentation.ui.components.PersianDigits
 @Composable
 fun HomeScreen(
     uiState: GameUiState,
+    isNightMode: Boolean = false,
+    warmFilterEnabled: Boolean = true,
     onStartMode: (GameMode) -> Unit,
     onOpenSettings: () -> Unit,
     onRefreshStats: () -> Unit,
@@ -96,8 +101,17 @@ fun HomeScreen(
     var showStatsDialog by remember { mutableStateOf(false) }
     var showDictionaryDialog by remember { mutableStateOf(false) }
     var showLicensesDialog by remember { mutableStateOf(false) }
+    val homeBgRes = if (isNightMode && NightBackdropRegistry.NIGHT_HOME_BACKGROUND != null) {
+        NightBackdropRegistry.NIGHT_HOME_BACKGROUND
+    } else {
+        R.drawable.home_background
+    }
 
-    PersianBackground(modifier = modifier.fillMaxSize()) {
+    PersianBackground(
+        isNightMode = isNightMode,
+        nightBackgroundRes = NightBackdropRegistry.NIGHT_HOME_BACKGROUND,
+        modifier = modifier.fillMaxSize()
+    ) {
         BoxWithConstraints(
             modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
@@ -116,13 +130,27 @@ fun HomeScreen(
                 val screenW = maxWidth
                 val screenH = maxHeight
 
-                // 1. Original Home Background (keeps 'راز کلمات' crest completely untouched)
+                // 1. Original Home Background (or registered night background when provided)
                 Image(
-                    painter = painterResource(id = R.drawable.home_background),
+                    painter = painterResource(id = homeBgRes),
                     contentDescription = null,
                     contentScale = ContentScale.FillBounds,
                     modifier = Modifier.fillMaxSize()
                 )
+                if (isNightMode && NightBackdropRegistry.NIGHT_HOME_BACKGROUND == null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(NightBgMid.copy(alpha = 0.42f))
+                    )
+                }
+                if (isNightMode && warmFilterEnabled) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(NightWarmAmberFilter.copy(alpha = 0.05f))
+                    )
+                }
 
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     // 2. Top-Left Avatar Sprite snapped into scalloped gold frame

@@ -34,7 +34,8 @@ class StageGenerationEngine(
     private val letterGenerator: LetterGenerator = LetterGenerator(),
     private val random: Random = Random(),
     private val maxAttempts: Int = 50,
-    private val allowLetterReuse: Boolean = true
+    private val allowLetterReuse: Boolean = true,
+    private val minWordLength: Int = 3
 ) {
 
     /**
@@ -48,11 +49,12 @@ class StageGenerationEngine(
         val specialCandidates = ArrayList<String>()
 
         for (rawWord in masterDictionary.getAllWords()) {
-            val word = if (rawWord.length >= 2) rawWord else continue
+            val word = if (rawWord.length >= minWordLength) rawWord else continue
             if (discoveredWords.contains(word)) continue
-            eligibleWords.add(word)
             val visibleLength = countVisibleChars(word)
-            if (visibleLength in 3..7) {
+            if (visibleLength < minWordLength) continue
+            eligibleWords.add(word)
+            if (visibleLength in minWordLength..7) {
                 specialCandidates.add(word)
             }
         }
@@ -133,7 +135,8 @@ class StageGenerationEngine(
             val allConstructible = discoveryEngine.findConstructibleWords(
                 letters = letterItems,
                 discoveredWords = discoveredWords,
-                allowReuse = allowLetterReuse
+                allowReuse = allowLetterReuse,
+                minWordLength = minWordLength
             )
 
             // Verify both Special and Bonus words are constructible

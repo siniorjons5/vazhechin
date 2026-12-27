@@ -2,6 +2,8 @@ package com.example.wordchin.presentation.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,7 +25,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.RemoveRedEye
+import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -34,6 +39,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -43,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,6 +63,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import com.example.ui.theme.GoldBright
+import com.example.ui.theme.GoldHighlight
+import com.example.ui.theme.GoldRich
+import com.example.ui.theme.InkDarkBrown
+import com.example.ui.theme.TurquoiseMid
+import com.example.wordchin.presentation.ui.theme.DarkModePreference
 
 private data class OpenSourceLicenseEntry(
     val nameResId: Int,
@@ -63,10 +77,17 @@ private data class OpenSourceLicenseEntry(
 )
 
 /**
- * Settings screen for Wordchin (واژه‌چین) with RTL layout and Open Source Licenses item.
+ * Settings screen for Wordchin (واژه‌چین) with RTL layout, Eye-Care & Night Mode controls,
+ * and Open Source Licenses item.
  */
 @Composable
 fun SettingsScreen(
+    darkModePreference: DarkModePreference = DarkModePreference.AUTO,
+    eyeRestReminderEnabled: Boolean = true,
+    warmFilterEnabled: Boolean = true,
+    onDarkModeChange: (DarkModePreference) -> Unit = {},
+    onEyeRestReminderChange: (Boolean) -> Unit = {},
+    onWarmFilterChange: (Boolean) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -126,7 +147,132 @@ fun SettingsScreen(
                         )
                     }
 
-                    // Settings Card
+                    // Eye-Care & Night Theme Card
+                    Text(
+                        text = stringResource(R.string.settings_eye_care_section),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            // 1. Dark Mode / Night Background Selector (Auto / On / Off)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Bedtime,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_dark_mode_title),
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.settings_dark_mode_subtitle),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    DarkModeOptionChip(
+                                        label = stringResource(R.string.dark_mode_auto),
+                                        selected = darkModePreference == DarkModePreference.AUTO,
+                                        tag = "dark_mode_auto_button",
+                                        onClick = { onDarkModeChange(DarkModePreference.AUTO) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    DarkModeOptionChip(
+                                        label = stringResource(R.string.dark_mode_on),
+                                        selected = darkModePreference == DarkModePreference.ON,
+                                        tag = "dark_mode_on_button",
+                                        onClick = { onDarkModeChange(DarkModePreference.ON) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    DarkModeOptionChip(
+                                        label = stringResource(R.string.dark_mode_off),
+                                        selected = darkModePreference == DarkModePreference.OFF,
+                                        tag = "dark_mode_off_button",
+                                        onClick = { onDarkModeChange(DarkModePreference.OFF) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            )
+
+                            // 2. Eye-Rest Reminder Toggle (20-20-20 rule)
+                            EyeCareToggleRow(
+                                icon = Icons.Outlined.RemoveRedEye,
+                                title = stringResource(R.string.settings_eye_rest_title),
+                                subtitle = stringResource(R.string.settings_eye_rest_subtitle),
+                                checked = eyeRestReminderEnabled,
+                                onCheckedChange = onEyeRestReminderChange,
+                                tag = "eye_rest_toggle"
+                            )
+
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            )
+
+                            // 3. Warm Amber Blue-Light Filter Toggle
+                            EyeCareToggleRow(
+                                icon = Icons.Outlined.WbTwilight,
+                                title = stringResource(R.string.settings_warm_filter_title),
+                                subtitle = stringResource(R.string.settings_warm_filter_subtitle),
+                                checked = warmFilterEnabled,
+                                onCheckedChange = onWarmFilterChange,
+                                tag = "warm_filter_toggle"
+                            )
+                        }
+                    }
+
+                    // Open Source Licenses Card
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
@@ -200,6 +346,104 @@ fun SettingsScreen(
     }
 }
 
+@Composable
+private fun DarkModeOptionChip(
+    label: String,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .testTag(tag)
+            .height(48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (selected) GoldBright else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+            )
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) GoldRich else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
+            ),
+            color = if (selected) InkDarkBrown else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun EyeCareToggleRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    tag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer,
+            modifier = Modifier.size(44.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.5.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(tag),
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = GoldHighlight,
+                checkedTrackColor = TurquoiseMid
+            )
+        )
+    }
+}
+
 /**
  * Scrollable dialog displaying Open Source word list attributions and the full MIT License text.
  */
@@ -253,7 +497,6 @@ fun OpenSourceLicensesDialog(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Dialog Title
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -278,21 +521,18 @@ fun OpenSourceLicensesDialog(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     )
 
-                    // Scrollable Content Area
                     Column(
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        // Attribution Cards (LTR for readable English text)
                         entries.forEach { entry ->
                             LicenseAttributionCard(entry = entry)
                         }
 
                         Spacer(modifier = Modifier.height(4.dp))
 
-                        // Full MIT License Section Header (RTL)
                         Text(
                             text = stringResource(R.string.licenses_mit_full_text_label),
                             style = MaterialTheme.typography.labelLarge.copy(
@@ -301,7 +541,6 @@ fun OpenSourceLicensesDialog(
                             color = MaterialTheme.colorScheme.onSurface
                         )
 
-                        // Full MIT License Text Box (LTR)
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
@@ -333,7 +572,6 @@ fun OpenSourceLicensesDialog(
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     )
 
-                    // Close Button
                     Button(
                         onClick = onDismiss,
                         modifier = Modifier

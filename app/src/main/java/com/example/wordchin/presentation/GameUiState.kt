@@ -2,6 +2,7 @@ package com.example.wordchin.presentation
 
 import com.example.wordchin.domain.model.FoundWord
 import com.example.wordchin.domain.model.LetterItem
+import com.example.wordchin.presentation.ui.theme.DarkModePreference
 
 /**
  * Top-level navigation destinations inside Wordchin.
@@ -79,7 +80,9 @@ data class GameUiState(
     val previousScreen: AppScreen = AppScreen.HOME,
     val gameMode: GameMode = GameMode.INFINITE,
     val soundEnabled: Boolean = true,
-    val hintCostCoins: Long = 5L,
+    val hintCostCoins: Long = 0L,
+    val hintsUsedInStage: Int = 0,
+    val maxHintsPerStage: Int = MAX_HINTS_PER_STAGE,
 
     // Timer State (used for live elapsed time in Infinite/Duel and countdown in Timed)
     val elapsedSeconds: Int = 0,
@@ -90,6 +93,13 @@ data class GameUiState(
     val duelActivePlayer: Int = 1,
     val duelPlayer1Score: Long = 0L,
     val duelPlayer2Score: Long = 0L,
+
+    // Eye-Care & Night Theme State
+    val darkModePreference: DarkModePreference = DarkModePreference.AUTO,
+    val eyeRestReminderEnabled: Boolean = true,
+    val warmFilterEnabled: Boolean = true,
+    val showEyeRestReminder: Boolean = false,
+    val eyeRestTriggerCount: Int = 0,
 
     // Real Stats for Home Utility Dialogs
     val completedStagesCount: Long = 0L,
@@ -103,8 +113,13 @@ data class GameUiState(
     val activeWordsCount: Int get() = 1
     val discoveredActiveWordsCount: Int get() = if (specialWordFound) 1 else 0
 
+    val hintsRemaining: Int get() = (maxHintsPerStage - hintsUsedInStage).coerceAtLeast(0)
+
     companion object {
         const val TIMED_MODE_DURATION_SECONDS = 90
+        const val MIN_WORD_LENGTH = 3
+        const val MAX_HINTS_PER_STAGE = 2
+        const val EYE_REST_INTERVAL_SECONDS = 20 * 60
     }
 }
 
@@ -131,6 +146,12 @@ sealed interface GameUiEvent {
     data object GoHome : GameUiEvent
     data object ToggleSound : GameUiEvent
     data object RefreshStats : GameUiEvent
+
+    // Eye-Care & Night Theme Events
+    data class SetDarkModePreference(val preference: DarkModePreference) : GameUiEvent
+    data class SetEyeRestReminderEnabled(val enabled: Boolean) : GameUiEvent
+    data class SetWarmFilterEnabled(val enabled: Boolean) : GameUiEvent
+    data object DismissEyeRestReminder : GameUiEvent
 
     // Backwards-compatible event aliases
     data object NextLevelTapped : GameUiEvent

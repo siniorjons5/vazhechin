@@ -10,6 +10,7 @@ import com.example.wordchin.data.db.entity.StageWordEntity
 import com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader
 import com.example.wordchin.data.dictionary.MasterPersianDictionary
 import com.example.wordchin.data.lifecycle.VocabularyLifecycleManager
+import com.example.wordchin.data.repository.EyeCarePreferencesStore
 import com.example.wordchin.data.repository.InMemorySentenceRepository
 import com.example.wordchin.data.repository.RoomStageRepository
 import com.example.wordchin.data.repository.StageRepository
@@ -63,16 +64,25 @@ class GameViewModel(
     private val stageCompletionManager: StageCompletionManager
     val sentenceRepository: SentenceRepository = InMemorySentenceRepository(masterDictionary)
 
+    private val eyeCareStore = EyeCarePreferencesStore(application)
+    private val initialEyeCare = eyeCareStore.load()
+
     private val _uiState = MutableStateFlow(
         GameUiState(
             isLoadingStage = true,
-            totalDictionarySize = masterDictionary.size()
+            totalDictionarySize = masterDictionary.size(),
+            darkModePreference = initialEyeCare.darkModePreference,
+            eyeRestReminderEnabled = initialEyeCare.eyeRestReminderEnabled,
+            warmFilterEnabled = initialEyeCare.warmFilterEnabled
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
     private var currentStageId: Long = 0L
     private var timerJob: Job? = null
+    private var eyeRestTimerJob: Job? = null
+    private var eyeRestDismissJob: Job? = null
+    private var activePlaySecondsForEyeRest: Int = 0
 
     init {
         val database = application?.let { WordchinDatabase.getInstance(it) }
@@ -227,11 +237,81 @@ class GameViewModel(
             is GameUiEvent.RefreshStats -> {
                 viewModelScope.launch { refreshStats() }
             }
+            is GameUiEvent.SetDarkModePreference -> {
+                eyeCareStore.saveDarkModePreference(event.preference)
+                _uiState.update { it.copy(darkModePreference = event.preference) }
+            }
+            is GameUiEvent.SetEyeRestReminderEnabled -> {
+                eyeCareStore.saveEyeRestReminderEnabled(event.enabled)
+                _uiState.update {
+                    it.copy(
+                        eyeRestReminderEnabled = event.enabled,
+                        showEyeRestReminder = if (!event.enabled) false else it.showEyeRestReminder
+                    )
+                }
+                if (event.enabled) {
+                    activePlaySecondsForEyeRest = 0
+                    startEyeRestTimerIfNeeded()
+                } else {
+                    stopEyeRestTimer()
+                }
+            }
+            is GameUiEvent.SetWarmFilterEnabled -> {
+                eyeCareStore.saveWarmFilterEnabled(event.enabled)
+                _uiState.update { it.copy(warmFilterEnabled = event.enabled) }
+            }
+            is GameUiEvent.DismissEyeRestReminder -> {
+                eyeRestDismissJob?.cancel()
+                _uiState.update { it.copy(showEyeRestReminder = false) }
+            }
         }
+    }
+
+    private fun startEyeRestTimerIfNeeded() {
+        stopEyeRestTimer()
+        val snapshot = _uiState.value
+        if (!snapshot.eyeRestReminderEnabled || snapshot.currentScreen != AppScreen.GAMEPLAY) {
+            return
+        }
+        eyeRestTimerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(1000L)
+                val current = _uiState.value
+                if (!current.eyeRestReminderEnabled || current.currentScreen != AppScreen.GAMEPLAY) {
+                    break
+                }
+                activePlaySecondsForEyeRest++
+                if (activePlaySecondsForEyeRest >= GameUiState.EYE_REST_INTERVAL_SECONDS) {
+                    activePlaySecondsForEyeRest = 0
+                    triggerEyeRestReminder()
+                }
+            }
+        }
+    }
+
+    private fun triggerEyeRestReminder() {
+        eyeRestDismissJob?.cancel()
+        _uiState.update {
+            it.copy(
+                showEyeRestReminder = true,
+                eyeRestTriggerCount = it.eyeRestTriggerCount + 1
+            )
+        }
+        // Softly auto-hide after 15 seconds so gameplay is never interrupted
+        eyeRestDismissJob = viewModelScope.launch {
+            delay(15_000L)
+            _uiState.update { it.copy(showEyeRestReminder = false) }
+        }
+    }
+
+    private fun stopEyeRestTimer() {
+        eyeRestTimerJob?.cancel()
+        eyeRestTimerJob = null
     }
 
     private fun startTimerIfNeeded() {
         stopTimer()
+        startEyeRestTimerIfNeeded()
         val snapshot = _uiState.value
         if (snapshot.currentScreen != AppScreen.GAMEPLAY || snapshot.isStageCompleted || snapshot.isLoadingStage || snapshot.isTimeUp) {
             return
@@ -267,6 +347,9 @@ class GameViewModel(
     private fun stopTimer() {
         timerJob?.cancel()
         timerJob = null
+        if (_uiState.value.currentScreen != AppScreen.GAMEPLAY) {
+            stopEyeRestTimer()
+        }
     }
 
     private fun revealHintLetter() {
@@ -275,51 +358,41 @@ class GameViewModel(
         val word = state.specialWordText
         if (word.isEmpty()) return
 
-        val unrevealed = word.indices.filterNot { state.revealedSpecialIndices.contains(it) }
+        if (state.hintsUsedInStage >= state.maxHintsPerStage) {
+            _uiState.update {
+                it.copy(feedback = FeedbackBanner.Info("هر دو راهنمای این مرحله استفاده شده است."))
+            }
+            return
+        }
+
+        val unrevealed = word.indices.filterNot {
+            state.revealedSpecialIndices.contains(it) || word[it] == '\u200C' || word[it].isWhitespace()
+        }
         if (unrevealed.isEmpty()) {
             _uiState.update {
-                it.copy(feedback = FeedbackBanner.Info("تمام حروف کلمه ویژه آشکار شده است."))
+                it.copy(feedback = FeedbackBanner.Info("دیگر حرف پنهانی برای راهنما باقی نمانده است."))
             }
             return
         }
 
         val nextIndex = unrevealed.first()
         val revealedChar = word[nextIndex]
-        val cost = calculateHintCost(state.currentStageNumber)
-        val hasEnoughCoins = state.totalScore >= cost
+        val usedNow = state.hintsUsedInStage + 1
+        val remainingNow = (state.maxHintsPerStage - usedNow).coerceAtLeast(0)
 
-        if (!hasEnoughCoins && state.revealedSpecialIndices.isNotEmpty()) {
-            _uiState.update {
-                it.copy(
-                    feedback = FeedbackBanner.Error(
-                        "برای راهنمای بیشتر حداقل $cost سکه نیاز دارید."
-                    )
-                )
-            }
-            return
-        }
-
-        val coinDeduction = if (hasEnoughCoins && state.revealedSpecialIndices.isNotEmpty()) cost else 0L
         _uiState.update {
             it.copy(
                 revealedSpecialIndices = it.revealedSpecialIndices + nextIndex,
-                totalScore = (it.totalScore - coinDeduction).coerceAtLeast(0L),
-                hintCostCoins = cost,
+                hintsUsedInStage = usedNow,
+                hintCostCoins = 0L,
                 feedback = FeedbackBanner.Info(
-                    if (coinDeduction == 0L) {
-                        "راهنمای رایگان: حرف «$revealedChar» آشکار شد."
-                    } else {
-                        "راهنما: حرف «$revealedChar» آشکار شد (−$coinDeduction سکه)."
-                    }
+                    "راهنما: یکی از حروف کلمه ویژه «$revealedChar» است ($remainingNow راهنمای باقی‌مانده در این مرحله)."
                 )
             )
         }
     }
 
-    private fun calculateHintCost(stageNumber: Long): Long {
-        val base = rewardPolicy.calculateBaseReward(stageNumber)
-        return (base).coerceAtLeast(1L)
-    }
+    private fun calculateHintCost(stageNumber: Long): Long = 0L
 
     private suspend fun refreshStats() {
         val completed = withContext(Dispatchers.IO) {
@@ -383,6 +456,8 @@ class GameViewModel(
                 currentStageNumber = stage.stageNumber,
                 stageBaseReward = rewardPolicy.calculateBaseReward(stage.stageNumber),
                 hintCostCoins = calculateHintCost(stage.stageNumber),
+                hintsUsedInStage = 0,
+                maxHintsPerStage = GameUiState.MAX_HINTS_PER_STAGE,
                 specialWordFound = specialDiscovered,
                 specialWordLength = stage.specialWord.length,
                 specialWordText = stage.specialWord,
@@ -423,6 +498,8 @@ class GameViewModel(
                     elapsedSeconds = 0,
                     remainingSeconds = GameUiState.TIMED_MODE_DURATION_SECONDS,
                     revealedSpecialIndices = emptySet(),
+                    hintsUsedInStage = 0,
+                    maxHintsPerStage = GameUiState.MAX_HINTS_PER_STAGE,
                     selectedLetters = emptyList(),
                     selectedWord = "",
                     canSubmit = false,
@@ -450,6 +527,8 @@ class GameViewModel(
                             currentStageNumber = result.stageNumber,
                             stageBaseReward = rewardPolicy.calculateBaseReward(result.stageNumber),
                             hintCostCoins = calculateHintCost(result.stageNumber),
+                            hintsUsedInStage = 0,
+                            maxHintsPerStage = GameUiState.MAX_HINTS_PER_STAGE,
                             specialWordFound = false,
                             specialWordLength = result.specialWord.length,
                             specialWordText = result.specialWord,
@@ -506,6 +585,18 @@ class GameViewModel(
         if (stateBefore.isTimeUp) return
         val word = letterEngine.getSelectedWord()
         if (word.isEmpty()) return
+
+        val visibleLen = countVisibleLength(word)
+        if (visibleLen < GameUiState.MIN_WORD_LENGTH) {
+            letterEngine.clearSelection()
+            syncLetterState()
+            _uiState.update {
+                it.copy(
+                    feedback = FeedbackBanner.Error("طول واژه باید حداقل ۳ حرف باشد.")
+                )
+            }
+            return
+        }
 
         viewModelScope.launch {
             val result = withContext(Dispatchers.Default) {
@@ -576,6 +667,8 @@ class GameViewModel(
                 }
 
                 is WordDiscoveryInStageResult.AlreadyDiscoveredInStage -> {
+                    letterEngine.clearSelection()
+                    syncLetterState()
                     _uiState.update {
                         it.copy(
                             feedback = FeedbackBanner.Error("کلمه «${result.word}» قبلاً در این مرحله ثبت شده است.")
@@ -584,6 +677,8 @@ class GameViewModel(
                 }
 
                 is WordDiscoveryInStageResult.PreviouslyDiscovered -> {
+                    letterEngine.clearSelection()
+                    syncLetterState()
                     _uiState.update {
                         it.copy(
                             feedback = FeedbackBanner.Error("کلمه «${result.word}» قبلاً در مراحل گذشته کشف شده است.")
@@ -592,6 +687,8 @@ class GameViewModel(
                 }
 
                 is WordDiscoveryInStageResult.NotInStage -> {
+                    letterEngine.clearSelection()
+                    syncLetterState()
                     _uiState.update {
                         it.copy(
                             feedback = FeedbackBanner.Error("کلمه «${result.word}» جزء واژگان مجاز این مرحله نیست.")
@@ -600,6 +697,17 @@ class GameViewModel(
                 }
             }
         }
+    }
+
+    private fun countVisibleLength(text: String): Int {
+        var count = 0
+        for (i in 0 until text.length) {
+            val c = text[i]
+            if (c != '\u200C' && !c.isWhitespace()) {
+                count++
+            }
+        }
+        return count
     }
 
     private fun syncLetterState() {
@@ -619,7 +727,7 @@ class GameViewModel(
                 availableLetters = available,
                 selectedLetters = selected,
                 selectedWord = word,
-                canSubmit = word.length >= 2,
+                canSubmit = countVisibleLength(word) >= GameUiState.MIN_WORD_LENGTH,
                 canClear = selected.isNotEmpty(),
                 canBackspace = selected.isNotEmpty()
             )
@@ -628,6 +736,8 @@ class GameViewModel(
 
     override fun onCleared() {
         stopTimer()
+        stopEyeRestTimer()
+        eyeRestDismissJob?.cancel()
         super.onCleared()
     }
 
