@@ -175,4 +175,14 @@
     <string name="word_bank_temporary_copy_desc">کپی کلمات برای انتقال به فایل</string>
     <string name="word_bank_temporary_copied_format">کلمات موقت %1$s حرفی (%2$s) کپی شدند</string>
     <string name="word_bank_temporary_cleared_snackbar">کلمات موقت این نشست پاک شدند</string>
+
+    <!-- Import .txt File / Text into Word Bank -->
+    <string name="word_bank_import_button">ورود .txt</string>
+    <string name="word_bank_import_button_desc">ورود کلمات از فایل متنی یا متن</string>
+    <string name="word_bank_import_dialog_title">ورود واژگان به بانک</string>
+    <string name="word_bank_import_dialog_subtitle">فایل .txt خود را انتخاب کنید یا کلمات را وارد نمایید؛ فقط کلماتی که در بانک نیستند اضافه می‌شوند.</string>
+    <string name="word_bank_import_pick_file_button">انتخاب فایل .txt</string>
+    <string name="word_bank_import_or_paste">یا کلمات را اینجا بچسبانید:</string>
+    <string name="word_bank_import_text_hint">هر کلمه در یک خط (یا با فاصله و ویرگول جدا کنید)…</string>
+    <string name="word_bank_import_text_confirm">افزودن کلمات جدید</string>
 </resources>

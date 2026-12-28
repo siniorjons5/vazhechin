@@ -131,7 +131,8 @@ data class GameUiState(
     // User Prompt to Temporarily Add Unknown Word Categorized by Length (3, 4, 5, ...)
     val pendingWordToAdd: String? = null,
     val pendingWordToAddLength: Int = 0,
-    val temporaryWordsByLength: Map<Int, List<String>> = emptyMap()
+    val temporaryWordsByLength: Map<Int, List<String>> = emptyMap(),
+    val wordBankFeedbackMessage: String? = null
 ) {
     // Backwards-compatible aliases for legacy references if any
     val currentLevelNumber: Int get() = currentStageNumber.toInt()
@@ -199,6 +200,9 @@ sealed interface GameUiEvent {
     data object ConfirmAddWordToBank : GameUiEvent
     data object DismissAddWordToBank : GameUiEvent
     data object ClearTemporaryWords : GameUiEvent
+    data class ImportWordsFromUri(val uriString: String) : GameUiEvent
+    data class ImportWordsFromText(val rawText: String) : GameUiEvent
+    data object DismissWordBankMessage : GameUiEvent
 
     // Paid New-Word Skip & Continue/Restart Events
     data object RequestSkipWord : GameUiEvent

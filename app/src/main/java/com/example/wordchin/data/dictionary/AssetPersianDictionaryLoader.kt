@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.example.wordchin.domain.validator.PersianNormalizer
 import java.io.BufferedReader
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
@@ -38,7 +39,7 @@ object AssetPersianDictionaryLoader {
     )
 
     private const val TAG = "WordchinDictLoader"
-    private val LINE_DELIMITERS = charArrayOf(',', ';', '\t', '،', '؛')
+    private val LINE_DELIMITERS = charArrayOf(',', ';', '\t', ' ', '،', '؛')
 
     /** Dedicated per-length word bank file name convention (e.g. persian_words_4.txt). */
     fun fileNameForLength(length: Int): String = "persian_words_${length}.txt"
@@ -159,6 +160,14 @@ object AssetPersianDictionaryLoader {
             }
         }
         return count
+    }
+
+    /**
+     * Parses words from raw pasted or typed UTF-8 text.
+     */
+    fun parseWords(rawText: String): Set<String> {
+        if (rawText.isBlank()) return emptySet()
+        return readWords(ByteArrayInputStream(rawText.toByteArray(StandardCharsets.UTF_8)))
     }
 
     /**

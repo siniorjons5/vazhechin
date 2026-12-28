@@ -1,6 +1,9 @@
 package com.example.wordchin.presentation.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -41,6 +44,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,6 +52,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,6 +68,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -112,7 +118,11 @@ fun WordBankScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     temporaryWordsByLength: Map<Int, List<String>> = emptyMap(),
-    onClearTemporaryWords: () -> Unit = {}
+    onClearTemporaryWords: () -> Unit = {},
+    feedbackMessage: String? = null,
+    onDismissFeedback: () -> Unit = {},
+    onImportFromUri: (String) -> Unit = {},
+    onImportFromText: (String) -> Unit = {}
 ) {
     var searchQuery by remember { mutableStateOf("") }
     // 0 = all, 2..5 = exact visible length, 6 = 6+
@@ -120,10 +130,27 @@ fun WordBankScreen(
     var selectedWords by remember { mutableStateOf(emptySet<String>()) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
+
+    val openTxtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            showImportDialog = false
+            onImportFromUri(uri.toString())
+        }
+    }
+
+    LaunchedEffect(feedbackMessage) {
+        if (!feedbackMessage.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(feedbackMessage)
+            onDismissFeedback()
+        }
+    }
 
     val deletedSnackbarTemplate = stringResource(R.string.word_bank_deleted_snackbar_format)
     val restoredSnackbarText = stringResource(R.string.word_bank_restored_snackbar)
@@ -290,6 +317,32 @@ fun WordBankScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = { showImportDialog = true },
+                            enabled = !isLoading,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = GoldBright.copy(alpha = 0.25f),
+                                contentColor = InkDarkBrown
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("word_bank_import_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.UploadFile,
+                                contentDescription = stringResource(R.string.word_bank_import_button_desc),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.size(4.dp))
+                            Text(
+                                text = stringResource(R.string.word_bank_import_button),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                maxLines = 1
                             )
                         }
 
@@ -692,6 +745,128 @@ fun WordBankScreen(
                 }
             )
         }
+    }
+
+    if (showImportDialog) {
+        ImportWordBankDialog(
+            onPickFile = {
+                openTxtLauncher.launch(arrayOf("text/plain", "text/*"))
+            },
+            onImportText = { rawText ->
+                showImportDialog = false
+                onImportFromText(rawText)
+            },
+            onDismiss = { showImportDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun ImportWordBankDialog(
+    onPickFile: () -> Unit,
+    onImportText: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var rawText by remember { mutableStateOf("") }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = {
+                Text(
+                    text = stringResource(R.string.word_bank_import_dialog_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.word_bank_import_dialog_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Button(
+                        onClick = onPickFile,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("pick_txt_file_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GoldBright,
+                            contentColor = InkDarkBrown
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.UploadFile,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            text = stringResource(R.string.word_bank_import_pick_file_button),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
+                        )
+                    }
+
+                    HorizontalDivider(
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+
+                    Text(
+                        text = stringResource(R.string.word_bank_import_or_paste),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    OutlinedTextField(
+                        value = rawText,
+                        onValueChange = { rawText = it },
+                        minLines = 3,
+                        maxLines = 6,
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.word_bank_import_text_hint),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = GoldRich,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("import_words_text_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { onImportText(rawText) },
+                    enabled = rawText.isNotBlank(),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("confirm_import_text_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.word_bank_import_text_confirm),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("cancel_import_dialog_button")
+                ) {
+                    Text(text = stringResource(R.string.word_bank_cancel))
+                }
+            }
+        )
     }
 }
 

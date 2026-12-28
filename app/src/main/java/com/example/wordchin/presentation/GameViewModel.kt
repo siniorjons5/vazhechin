@@ -1,6 +1,7 @@
 package com.example.wordchin.presentation
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -11,6 +12,7 @@ import com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader
 import com.example.wordchin.data.dictionary.MasterPersianDictionary
 import com.example.wordchin.data.lifecycle.VocabularyLifecycleManager
 import com.example.wordchin.data.repository.EyeCarePreferencesStore
+import com.example.wordchin.data.repository.ImportedWordBankStore
 import com.example.wordchin.data.repository.InMemorySentenceRepository
 import com.example.wordchin.data.repository.RoomStageRepository
 import com.example.wordchin.data.repository.StageRepository
@@ -70,6 +72,7 @@ class GameViewModel(
 
     private val eyeCareStore = EyeCarePreferencesStore(application)
     private val deletionStore = WordBankDeletionStore(application)
+    private val importedWordBankStore = ImportedWordBankStore(application)
     private val sessionTemporaryWords = LinkedHashMap<Int, LinkedHashSet<String>>()
     private val appContext = application
     private val initialEyeCare = eyeCareStore.load()
@@ -134,16 +137,26 @@ class GameViewModel(
         viewModelScope.launch {
             val deletedCount = withContext(Dispatchers.IO) {
                 val deletedWords = deletionStore.loadDeletedWords()
+                val importedWords = importedWordBankStore.loadAllImportedWords()
                 if (application != null && masterDictionary is MasterPersianDictionary) {
                     val assetWords = AssetPersianDictionaryLoader.loadFromAssets(application)
+                    val combinedWords = LinkedHashSet<String>(assetWords.size + importedWords.size).apply {
+                        addAll(assetWords)
+                        addAll(importedWords)
+                    }
                     val filteredWords = if (deletedWords.isEmpty()) {
-                        assetWords
+                        combinedWords
                     } else {
-                        assetWords.filterNotTo(LinkedHashSet()) { deletedWords.contains(it) }
+                        combinedWords.filterNotTo(LinkedHashSet()) { deletedWords.contains(it) }
                     }
                     masterDictionary.replaceAll(filteredWords)
-                } else if (deletedWords.isNotEmpty()) {
-                    masterDictionary.removeWords(deletedWords)
+                } else {
+                    if (importedWords.isNotEmpty()) {
+                        masterDictionary.addAll(importedWords)
+                    }
+                    if (deletedWords.isNotEmpty()) {
+                        masterDictionary.removeWords(deletedWords)
+                    }
                 }
                 if (deletedWords.isNotEmpty()) {
                     lifecycleManager.deleteWords(deletedWords)
@@ -444,6 +457,15 @@ class GameViewModel(
             is GameUiEvent.ClearTemporaryWords -> {
                 clearTemporarySessionWords()
             }
+            is GameUiEvent.ImportWordsFromUri -> {
+                importWordsFromUri(event.uriString)
+            }
+            is GameUiEvent.ImportWordsFromText -> {
+                importWordsFromText(event.rawText)
+            }
+            is GameUiEvent.DismissWordBankMessage -> {
+                _uiState.update { it.copy(wordBankFeedbackMessage = null) }
+            }
         }
     }
 
@@ -471,6 +493,7 @@ class GameViewModel(
         viewModelScope.launch {
             val (sortedWords, deletedCount, tempSnapshot) = withContext(Dispatchers.IO) {
                 deletionStore.addDeletedWords(wordsToDelete)
+                importedWordBankStore.removeWords(wordsToDelete)
                 removeWordsFromTemporarySession(wordsToDelete)
                 masterDictionary.removeWords(wordsToDelete)
                 lifecycleManager.deleteWords(wordsToDelete)
@@ -496,18 +519,23 @@ class GameViewModel(
             val restoredWords = withContext(Dispatchers.IO) {
                 deletionStore.restoreAll()
                 val tempWords = currentTemporaryWordsSet()
+                val importedWords = importedWordBankStore.loadAllImportedWords()
                 if (appContext != null && masterDictionary is MasterPersianDictionary) {
                     val assetWords = AssetPersianDictionaryLoader.loadFromAssets(appContext)
-                    val combined = LinkedHashSet<String>(assetWords.size + tempWords.size).apply {
+                    val combined = LinkedHashSet<String>(
+                        assetWords.size + importedWords.size + tempWords.size
+                    ).apply {
                         addAll(assetWords)
+                        addAll(importedWords)
                         addAll(tempWords)
                     }
                     masterDictionary.replaceAll(combined)
                 } else if (masterDictionary is MasterPersianDictionary) {
                     val combined = LinkedHashSet<String>(
-                        MasterPersianDictionary.MASTER_VOCABULARY.size + tempWords.size
+                        MasterPersianDictionary.MASTER_VOCABULARY.size + importedWords.size + tempWords.size
                     ).apply {
                         addAll(MasterPersianDictionary.MASTER_VOCABULARY)
+                        addAll(importedWords)
                         addAll(tempWords)
                     }
                     masterDictionary.replaceAll(combined)
@@ -525,6 +553,85 @@ class GameViewModel(
             }
             refreshStats()
         }
+    }
+
+    private fun importWordsFromUri(uriString: String) {
+        val context = appContext ?: return
+        _uiState.update { it.copy(isUpdatingWordBank = true, wordBankFeedbackMessage = null) }
+        viewModelScope.launch {
+            val parsedResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = Uri.parse(uriString)
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        AssetPersianDictionaryLoader.readWords(stream)
+                    } ?: emptySet()
+                }
+            }
+            if (parsedResult.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        isUpdatingWordBank = false,
+                        wordBankFeedbackMessage = "خطا در خواندن فایل انتخاب‌شده."
+                    )
+                }
+                return@launch
+            }
+            applyImportedWordSet(parsedResult.getOrDefault(emptySet()))
+        }
+    }
+
+    private fun importWordsFromText(rawText: String) {
+        _uiState.update { it.copy(isUpdatingWordBank = true, wordBankFeedbackMessage = null) }
+        viewModelScope.launch {
+            val parsedWords = withContext(Dispatchers.Default) {
+                AssetPersianDictionaryLoader.parseWords(rawText)
+            }
+            applyImportedWordSet(parsedWords)
+        }
+    }
+
+    private suspend fun applyImportedWordSet(parsedWords: Set<String>) {
+        if (parsedWords.isEmpty()) {
+            _uiState.update {
+                it.copy(
+                    isUpdatingWordBank = false,
+                    wordBankFeedbackMessage = "هیچ کلمه معتبری در ورودی پیدا نشد."
+                )
+            }
+            return
+        }
+
+        val (sortedWords, deletedCount, feedbackMsg) = withContext(Dispatchers.IO) {
+            val newWords = parsedWords.filterNot { masterDictionary.contains(it) }
+            val existingCount = parsedWords.size - newWords.size
+
+            if (newWords.isNotEmpty()) {
+                deletionStore.removeDeletedWords(newWords)
+                importedWordBankStore.addWords(newWords)
+                masterDictionary.addAll(newWords)
+                lifecycleManager.registerVocabulary(newWords)
+            }
+
+            val updatedWords = masterDictionary.getAllWords().sorted()
+            val currentDeleted = deletionStore.loadDeletedWords().size
+            val message = if (newWords.isEmpty()) {
+                "همه ${PersianDigits.format(parsedWords.size, useGrouping = true)} کلمه از قبل در بانک موجود بودند."
+            } else {
+                "${PersianDigits.format(newWords.size, useGrouping = true)} کلمه جدید به بانک اضافه شد (${PersianDigits.format(existingCount, useGrouping = true)} کلمه تکراری بود)."
+            }
+            Triple(updatedWords, currentDeleted, message)
+        }
+
+        _uiState.update {
+            it.copy(
+                wordBankWords = sortedWords,
+                deletedWordsCount = deletedCount,
+                totalDictionarySize = sortedWords.size,
+                isUpdatingWordBank = false,
+                wordBankFeedbackMessage = feedbackMsg
+            )
+        }
+        refreshStats()
     }
 
     private fun startEyeRestTimerIfNeeded() {
