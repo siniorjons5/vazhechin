@@ -37,17 +37,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -184,10 +194,12 @@ fun WordchinApp(
                     selectedMusicTrackId = uiState.selectedMusicTrackId,
                     customMusicTrackName = uiState.customMusicTrackName,
                     musicLoopEnabled = uiState.musicLoopEnabled,
+                    foundWordsBoxOpacity = uiState.foundWordsBoxOpacity,
                     onDarkModeChange = { viewModel.onEvent(GameUiEvent.SetDarkModePreference(it)) },
                     onEyeRestReminderChange = { viewModel.onEvent(GameUiEvent.SetEyeRestReminderEnabled(it)) },
                     onWarmFilterChange = { viewModel.onEvent(GameUiEvent.SetWarmFilterEnabled(it)) },
                     onWheelSkinChange = { viewModel.onEvent(GameUiEvent.SelectWheelSkin(it)) },
+                    onFoundWordsBoxOpacityChange = { viewModel.onEvent(GameUiEvent.SetFoundWordsBoxOpacity(it)) },
                     onOpenSoundSettings = { viewModel.onEvent(GameUiEvent.OpenSoundSettings) },
                     onSelectMusicTrack = { viewModel.onEvent(GameUiEvent.SelectMusicTrack(it)) },
                     onMusicLoopChange = { viewModel.onEvent(GameUiEvent.SetMusicLoopEnabled(it)) },
@@ -331,31 +343,37 @@ fun WordchinGameScreen(
                             contentAlignment = Alignment.TopCenter
                         ) {
                             val minViewportHeight = maxHeight
+                            val centeredTopGap = ((minViewportHeight - 540.dp) * 0.36f).coerceIn(12.dp, 68.dp)
+                            val centeredBottomGap = ((minViewportHeight - 540.dp) * 0.34f).coerceIn(10.dp, 62.dp)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .widthIn(max = 560.dp)
                                     .verticalScroll(rememberScrollState())
                                     .heightIn(min = minViewportHeight)
-                                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.SpaceBetween
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                // TOP GROUP: Header + Duel Bar + Compact Single-Row Objective & Found Words Board
+                                // TOP GROUP: Clean Hamburger Header + Found Words Panel
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    // 1. Top Ornate Header Bar
+                                    // 1. Top Ornate Header Bar (Hamburger Menu | Centered Stage Plaque | Animated Coin Pill)
                                     OrnateGameplayHeader(
                                         stageNumber = uiState.currentStageNumber,
                                         coins = uiState.totalScore,
-                                        gameMode = uiState.gameMode,
+                                        coinBurstToken = uiState.coinBurstToken,
+                                        lastCoinsEarned = uiState.lastCoinsEarned,
+                                        foundWordsBoxOpacity = uiState.foundWordsBoxOpacity,
                                         soundEnabled = uiState.soundEnabled && uiState.masterVolume > 0.001f,
                                         onGoHome = { viewModel.onEvent(GameUiEvent.GoHome) },
                                         onOpenSettings = { viewModel.onEvent(GameUiEvent.OpenSettings) },
-                                        onToggleSound = { viewModel.onEvent(GameUiEvent.OpenSoundSettings) }
+                                        onOpenSoundSettings = { viewModel.onEvent(GameUiEvent.OpenSoundSettings) },
+                                        onFoundWordsOpacityChange = {
+                                            viewModel.onEvent(GameUiEvent.SetFoundWordsBoxOpacity(it))
+                                        }
                                     )
 
                                     // Optional compact Duel Scoreboard when in 2-player local Duel mode
@@ -367,7 +385,7 @@ fun WordchinGameScreen(
                                         )
                                     }
 
-                                    // 2. Ornate Lapis & Parchment Stage Objective Board (Found Words permanently open)
+                                    // 2. Clean Found Words Panel (replaces old Special & Bonus sections)
                                     val isFirstStage = uiState.currentStageNumber == 1L
                                     StageObjectiveBoard(
                                         specialWordText = uiState.specialWordText,
@@ -384,6 +402,7 @@ fun WordchinGameScreen(
                                         isFirstStage = isFirstStage,
                                         isNightMode = isNightMode,
                                         canGoPreviousStage = uiState.canGoPreviousStage,
+                                        foundWordsBoxOpacity = uiState.foundWordsBoxOpacity,
                                         onPreviousStage = { viewModel.onEvent(GameUiEvent.PreviousStageTapped) },
                                         onNextStage = { viewModel.onEvent(GameUiEvent.NextStageTapped) }
                                     )
@@ -404,53 +423,34 @@ fun WordchinGameScreen(
                                     }
                                 }
 
-                                // BOTTOM GROUP: Selected Word Input Bar compactly perched above the 8-slot Wheel
+                                // Balanced gap positions wheel & input bar closer to screen center (scroll-safe!)
+                                Spacer(modifier = Modifier.height(centeredTopGap))
+
+                                // CENTER-LOWER GROUP: Proportional Input Bar + 8-Slot Wheel Deck + Alerts BELOW Wheel
                                 val isFirstStage = uiState.currentStageNumber == 1L
                                 Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     OrnateWordInputBar(
                                         selectedWord = uiState.selectedWord,
                                         showPlaceholderHint = isFirstStage,
                                         canSubmit = uiState.canSubmit && !uiState.isTimeUp,
                                         canClearOrBackspace = uiState.canBackspace && !uiState.isTimeUp,
+                                        errorPulseToken = uiState.submitErrorPulseToken,
                                         onSubmit = { viewModel.onEvent(GameUiEvent.SubmitTapped) },
                                         onBackspace = { viewModel.onEvent(GameUiEvent.BackspaceTapped) },
                                         onClearAll = { viewModel.onEvent(GameUiEvent.ClearTapped) }
                                     )
 
+                                    // 4. Play Deck: Hint (1-5) | Full-Area 8-Slot Spinner Wheel | System Clock
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(38.dp),
+                                            .height(266.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        androidx.compose.animation.AnimatedVisibility(
-                                            visible = uiState.feedback != null,
-                                            enter = fadeIn(),
-                                            exit = fadeOut()
-                                        ) {
-                                            uiState.feedback?.let { feedback ->
-                                                OrnateFeedbackToast(
-                                                    feedback = feedback,
-                                                    onDismiss = { viewModel.onEvent(GameUiEvent.DismissFeedbackTapped) }
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    // 4. Bottom Play Deck: System Clock | Full-Area 8-Slot Spinner Wheel | Hint Button
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(262.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        // Full-area spinner wheel layer — stays unlocked after stage completion so player can keep finding words!
                                         PersianLetterWheel(
                                             letters = uiState.availableLetters,
                                             enabled = !uiState.isTimeUp,
@@ -464,10 +464,9 @@ fun WordchinGameScreen(
                                                 .zIndex(5f)
                                         )
 
-                                        // Right side in RTL (start) -> Hint Button above wheel overlay so taps always register!
+                                        // Right side in RTL (start) -> Hint Button (1..5 green bulb icons)
                                         OrnateHintSpriteButton(
                                             hintsRemaining = uiState.hintsRemaining,
-                                            maxHints = uiState.maxHintsPerStage,
                                             enabled = !uiState.allSpecialWordsFound &&
                                                 !uiState.isTimeUp,
                                             onClick = { viewModel.onEvent(GameUiEvent.HintTapped) },
@@ -486,7 +485,31 @@ fun WordchinGameScreen(
                                                 .zIndex(12f)
                                         )
                                     }
+
+                                    // Alerts positioned BELOW the wheel & auto-hidden after 2 seconds
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 42.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        androidx.compose.animation.AnimatedVisibility(
+                                            visible = uiState.feedback != null,
+                                            enter = fadeIn(animationSpec = tween(180)),
+                                            exit = fadeOut(animationSpec = tween(220))
+                                        ) {
+                                            uiState.feedback?.let { feedback ->
+                                                OrnateFeedbackToast(
+                                                    feedback = feedback,
+                                                    onDismiss = { viewModel.onEvent(GameUiEvent.DismissFeedbackTapped) }
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
+
+                                // Lower breathing room so the background shows beneath the wheel too
+                                Spacer(modifier = Modifier.height(centeredBottomGap))
 
                                 // 5. Soft Non-Intrusive 20-20-20 Eye-Rest Reminder below the wheel
                                 AnimatedVisibility(
@@ -540,71 +563,213 @@ fun WordchinGameScreen(
 private fun OrnateGameplayHeader(
     stageNumber: Long,
     coins: Long,
-    gameMode: GameMode,
+    coinBurstToken: Long,
+    lastCoinsEarned: Long,
+    foundWordsBoxOpacity: Float,
     soundEnabled: Boolean,
     onGoHome: () -> Unit,
     onOpenSettings: () -> Unit,
-    onToggleSound: () -> Unit
+    onOpenSoundSettings: () -> Unit,
+    onFoundWordsOpacityChange: (Float) -> Unit
 ) {
-    // Use explicit LTR layout inside header so Coin Pill stays visually on the right
-    // and Menu/Settings/Sound stay visually on the left, matching attachment #1.
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    // Explicit LTR layout keeps 3-line Menu on left, Stage plaque EXACTLY centered, Coin Pill on right
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
         ) {
-            // Left: Menu, Settings, Sound circle sprites
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((-4).dp)
+            // Left: 3-line Hamburger Menu button (houses Settings, Volume, Home & live Opacity slider)
+            Box(
+                modifier = Modifier.align(Alignment.CenterStart)
             ) {
-                OrnateCircleSpriteButton(
-                    drawableRes = R.drawable.ui_btn_menu,
-                    contentDescription = stringResource(R.string.menu_button_description),
-                    visualSize = 38.dp,
-                    tag = "home_menu_button",
-                    onClick = onGoHome
-                )
-                OrnateCircleSpriteButton(
-                    drawableRes = R.drawable.ui_btn_settings,
-                    contentDescription = stringResource(R.string.settings_button_description),
-                    visualSize = 38.dp,
-                    tag = "settings_button",
-                    onClick = onOpenSettings
-                )
-                OrnateCircleSpriteButton(
-                    drawableRes = if (soundEnabled) R.drawable.ui_btn_sound_on else R.drawable.ui_btn_sound_off,
-                    contentDescription = stringResource(
-                        if (soundEnabled) R.string.sound_button_on_description
-                        else R.string.sound_button_off_description
-                    ),
-                    visualSize = 38.dp,
-                    isMuted = false,
-                    tag = "sound_toggle_button",
-                    onClick = onToggleSound
-                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("hamburger_menu_button")
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = true, radius = 24.dp),
+                            onClick = { menuExpanded = true }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .shadow(4.dp, CircleShape, ambientColor = WalnutDark)
+                            .background(
+                                Brush.verticalGradient(listOf(LapisMid, LapisDeep)),
+                                CircleShape
+                            )
+                            .border(
+                                width = 2.dp,
+                                brush = Brush.verticalGradient(listOf(GoldHighlight, GoldRich, GoldShadow)),
+                                shape = CircleShape
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Menu,
+                            contentDescription = "منو",
+                            tint = GoldHighlight,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    modifier = Modifier
+                        .width(248.dp)
+                        .background(ParchmentInner)
+                        .border(1.5.dp, GoldRich, RoundedCornerShape(12.dp))
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "تنظیمات",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = InkDarkBrown
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Settings,
+                                    contentDescription = null,
+                                    tint = LapisMid
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenSettings()
+                            },
+                            modifier = Modifier.testTag("menu_item_settings")
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (soundEnabled) "صدا و موسیقی" else "صدا (بی‌صدا)",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = InkDarkBrown
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.VolumeUp,
+                                    contentDescription = null,
+                                    tint = if (soundEnabled) TurquoiseMid else CrimsonMid
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onOpenSoundSettings()
+                            },
+                            modifier = Modifier.testTag("menu_item_sound")
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "خانه",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = InkDarkBrown
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Home,
+                                    contentDescription = null,
+                                    tint = WalnutDark
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onGoHome()
+                            },
+                            modifier = Modifier.testTag("menu_item_home")
+                        )
+
+                        HorizontalDivider(
+                            color = GoldRich.copy(alpha = 0.45f),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                        )
+
+                        // Live opacity slider directly inside the menu!
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Opacity,
+                                        contentDescription = null,
+                                        tint = LapisMid,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "شفافیت کادر کلمات",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 12.sp
+                                        ),
+                                        color = InkDarkBrown
+                                    )
+                                }
+                                Text(
+                                    text = "${PersianDigits.format((foundWordsBoxOpacity * 100).toInt())}٪",
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = LapisMid
+                                )
+                            }
+                            Slider(
+                                value = foundWordsBoxOpacity,
+                                onValueChange = onFoundWordsOpacityChange,
+                                valueRange = 0.15f..1.0f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = LapisMid,
+                                    activeTrackColor = GoldRich,
+                                    inactiveTrackColor = WalnutLight.copy(alpha = 0.3f)
+                                ),
+                                modifier = Modifier.testTag("menu_opacity_slider")
+                            )
+                        }
+                    }
+                }
             }
 
-            // Center: Symmetrical lapis & gold stage crest
-            val modeGlyph = when (gameMode) {
-                GameMode.INFINITE -> "∞"
-                GameMode.TIMED -> "⏱"
-                GameMode.DUEL -> "⚔"
-            }
+            // Exact Center: Ornate Blue & Gold Stage Plaque
             OrnateStageCrest(
                 stageLabel = stringResource(
                     R.string.stage_label_format,
                     PersianDigits.format(stageNumber)
                 ),
-                subBadgeText = modeGlyph,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.align(Alignment.Center)
             )
 
-            // Right: Live Coin Pill
+            // Right: Live Coin Pill with flying-coin sparkle burst
             OrnateCoinPill(
                 coins = coins,
-                modifier = Modifier.testTag("score_display")
+                coinBurstToken = coinBurstToken,
+                lastCoinsEarned = lastCoinsEarned,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .testTag("score_display")
             )
         }
     }
@@ -682,6 +847,7 @@ private fun OrnateWordInputBar(
     showPlaceholderHint: Boolean,
     canSubmit: Boolean,
     canClearOrBackspace: Boolean,
+    errorPulseToken: Long = 0L,
     onSubmit: () -> Unit,
     onBackspace: () -> Unit,
     onClearAll: () -> Unit
@@ -689,20 +855,63 @@ private fun OrnateWordInputBar(
     val confirmDesc = stringResource(R.string.confirm_button)
     val backspaceDesc = stringResource(R.string.backspace_button)
 
-    // Keep visual LTR alignment over the sprite so hit zones match X (left) & checkmark (right)
+    var isErrorFlash by remember { mutableStateOf(false) }
+    val shakeOffsetX = remember { Animatable(0f) }
+
+    LaunchedEffect(errorPulseToken) {
+        if (errorPulseToken > 0L) {
+            isErrorFlash = true
+            // Crisp horizontal tactile shake while check button glows red
+            listOf(-10f, 10f, -7f, 7f, -4f, 0f).forEach { target ->
+                shakeOffsetX.animateTo(target, animationSpec = tween(durationMillis = 48))
+            }
+            delay(420L)
+            isErrorFlash = false
+        }
+    }
+
+    val checkSprite = if (isErrorFlash) R.drawable.ui_btn_check_red else R.drawable.ui_btn_check_teal
+    val backSprite = if (isErrorFlash) R.drawable.ui_btn_back_red else R.drawable.ui_btn_back_gold
+
+    // Natural 3-part sliceable parchment bar with proper proportions (no skinny stretching!)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp),
+                .widthIn(max = 390.dp)
+                .height(62.dp)
+                .graphicsLayer { translationX = shakeOffsetX.value },
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.ui_word_bar),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize()
-            )
+            // 3-piece seamless ornate parchment frame (left cap + overlapped mid + right cap)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((-2).dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ui_input_bar_left),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillHeight,
+                    modifier = Modifier.height(54.dp)
+                )
+                Image(
+                    painter = painterResource(id = R.drawable.ui_input_bar_mid),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(54.dp)
+                )
+                Image(
+                    painter = painterResource(id = R.drawable.ui_input_bar_right),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillHeight,
+                    modifier = Modifier.height(54.dp)
+                )
+            }
 
             // Assembled word in embossed gold typography
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -720,7 +929,7 @@ private fun OrnateWordInputBar(
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 13.sp
                                 ),
-                                color = InkWarmMuted.copy(alpha = 0.65f),
+                                color = InkWarmMuted.copy(alpha = 0.7f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("selected_word_display")
@@ -738,7 +947,7 @@ private fun OrnateWordInputBar(
                             style = TextStyle(
                                 fontFamily = MaterialTheme.typography.headlineMedium.fontFamily,
                                 fontWeight = FontWeight.Black,
-                                fontSize = if (selectedWord.length > 7) 22.sp else 28.sp,
+                                fontSize = if (selectedWord.length > 7) 20.sp else 25.sp,
                                 brush = Brush.verticalGradient(listOf(GoldBright, GoldRich, WalnutDark))
                             ),
                             maxLines = 1,
@@ -749,29 +958,39 @@ private fun OrnateWordInputBar(
                 }
             }
 
-            // Left hit zone: X Backspace button (long press clears all)
+            // Left button: ornate gold/red Backspace-X sprite (tap = backspace, long-press = clear)
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 18.dp)
-                    .size(50.dp)
+                    .size(48.dp)
                     .testTag("clear_button")
                     .semantics { contentDescription = backspaceDesc }
                     .clip(CircleShape)
                     .combinedClickable(
-                        enabled = canClearOrBackspace,
+                        enabled = canClearOrBackspace || isErrorFlash,
                         onClick = onBackspace,
                         onLongClick = onClearAll,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(bounded = true, color = GoldRich)
-                    )
-            )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = backSprite),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(width = 38.dp, height = 26.dp)
+                        .alpha(if (canClearOrBackspace || isErrorFlash) 1f else 0.55f)
+                )
+            }
 
-            // Right hit zone: Teal Checkmark Submit button
+            // Right button: ornate teal/red Checkmark medallion (turns RED briefly on duplicate/invalid!)
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 16.dp)
+                    .padding(end = 10.dp)
                     .size(54.dp)
                     .testTag("confirm_button")
                     .semantics { contentDescription = confirmDesc }
@@ -781,8 +1000,18 @@ private fun OrnateWordInputBar(
                         onClick = onSubmit,
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(bounded = true, color = Color.White)
-                    )
-            )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(id = checkSprite),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .alpha(if (canSubmit || isErrorFlash) 1f else 0.72f)
+                )
+            }
         }
     }
 }
@@ -900,27 +1129,28 @@ private fun OrnateStopwatchBadge(
 @Composable
 private fun OrnateHintSpriteButton(
     hintsRemaining: Int,
-    maxHints: Int = GameUiState.MAX_HINTS_PER_STAGE,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val greenThreshold = if (maxHints >= 4) 3 else 2
-    val hintDrawableRes = when {
-        hintsRemaining >= greenThreshold -> R.drawable.ui_hint_btn_green
-        hintsRemaining > 0 -> R.drawable.ui_hint_btn_yellow
+    val hintDrawableRes = when (hintsRemaining.coerceIn(0, GameUiState.MAX_GLOBAL_HINTS)) {
+        5 -> R.drawable.ui_hint_count_5
+        4 -> R.drawable.ui_hint_count_4
+        3 -> R.drawable.ui_hint_count_3
+        2 -> R.drawable.ui_hint_count_2
+        1 -> R.drawable.ui_hint_count_1
         else -> R.drawable.ui_hint_btn_red
     }
     val visualAlpha = when {
-        hintsRemaining <= 0 -> 1f
+        hintsRemaining <= 0 -> 0.92f
         enabled -> 1f
-        else -> 0.72f
+        else -> 0.65f
     }
 
     Box(
         modifier = modifier
             .testTag("hint_button")
-            .size(68.dp)
+            .size(66.dp)
             .alpha(visualAlpha)
             .clip(CircleShape)
             .clickable(

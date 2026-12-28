@@ -22,12 +22,16 @@ data class EyeCareSettings(
     val musicLoopEnabled: Boolean = false,
     val customMusicTrackName: String = "",
     val customMusicTrackPath: String = "",
-    val redHintSwapStageNumber: Long = 0L
+    val redHintSwapStageNumber: Long = 0L,
+    val availableHints: Int = EyeCarePreferencesStore.MAX_AVAILABLE_HINTS,
+    val highestRewardedHintStageNumber: Long = 1L,
+    val foundWordsBoxOpacity: Float = EyeCarePreferencesStore.DEFAULT_FOUND_WORDS_OPACITY
 )
 
 /**
  * Lightweight SharedPreferences persistence for Wordchin eye-care, night-theme, wheel skin,
- * coin-spend ledger, continue/restart prompt state, and advanced audio mixer settings.
+ * coin-spend ledger, continue/restart prompt state, hint limiter, found-words panel opacity,
+ * and advanced audio mixer settings.
  */
 class EyeCarePreferencesStore(context: Context?) {
     private val prefs: SharedPreferences? =
@@ -57,7 +61,13 @@ class EyeCarePreferencesStore(context: Context?) {
             musicLoopEnabled = p.getBoolean(KEY_MUSIC_LOOP_ENABLED, false),
             customMusicTrackName = p.getString(KEY_CUSTOM_MUSIC_NAME, "") ?: "",
             customMusicTrackPath = p.getString(KEY_CUSTOM_MUSIC_PATH, "") ?: "",
-            redHintSwapStageNumber = p.getLong(KEY_RED_HINT_SWAP_STAGE, 0L)
+            redHintSwapStageNumber = p.getLong(KEY_RED_HINT_SWAP_STAGE, 0L),
+            availableHints = p.getInt(KEY_AVAILABLE_HINTS, MAX_AVAILABLE_HINTS)
+                .coerceIn(0, MAX_AVAILABLE_HINTS),
+            highestRewardedHintStageNumber = p.getLong(KEY_HIGHEST_REWARDED_HINT_STAGE, 1L)
+                .coerceAtLeast(1L),
+            foundWordsBoxOpacity = p.getFloat(KEY_FOUND_WORDS_OPACITY, DEFAULT_FOUND_WORDS_OPACITY)
+                .coerceIn(MIN_FOUND_WORDS_OPACITY, 1f)
         )
     }
 
@@ -129,8 +139,23 @@ class EyeCarePreferencesStore(context: Context?) {
         prefs?.edit()?.putLong(KEY_RED_HINT_SWAP_STAGE, stageNumber.coerceAtLeast(0L))?.apply()
     }
 
+    fun saveAvailableHints(count: Int) {
+        prefs?.edit()?.putInt(KEY_AVAILABLE_HINTS, count.coerceIn(0, MAX_AVAILABLE_HINTS))?.apply()
+    }
+
+    fun saveHighestRewardedHintStageNumber(stageNumber: Long) {
+        prefs?.edit()?.putLong(KEY_HIGHEST_REWARDED_HINT_STAGE, stageNumber.coerceAtLeast(1L))?.apply()
+    }
+
+    fun saveFoundWordsBoxOpacity(opacity: Float) {
+        prefs?.edit()?.putFloat(KEY_FOUND_WORDS_OPACITY, opacity.coerceIn(MIN_FOUND_WORDS_OPACITY, 1f))?.apply()
+    }
+
     companion object {
         const val DEFAULT_MUSIC_TRACK_ID = "random"
+        const val MAX_AVAILABLE_HINTS = 5
+        const val DEFAULT_FOUND_WORDS_OPACITY = 0.85f
+        const val MIN_FOUND_WORDS_OPACITY = 0.15f
         private const val PREFS_NAME = "wordchin_eye_care_prefs"
         private const val KEY_DARK_MODE = "dark_mode_preference"
         private const val KEY_EYE_REST = "eye_rest_reminder_enabled"
@@ -149,5 +174,8 @@ class EyeCarePreferencesStore(context: Context?) {
         private const val KEY_CUSTOM_MUSIC_NAME = "audio_custom_music_name"
         private const val KEY_CUSTOM_MUSIC_PATH = "audio_custom_music_path"
         private const val KEY_RED_HINT_SWAP_STAGE = "red_hint_swap_stage_number"
+        private const val KEY_AVAILABLE_HINTS = "global_available_hints"
+        private const val KEY_HIGHEST_REWARDED_HINT_STAGE = "highest_rewarded_hint_stage"
+        private const val KEY_FOUND_WORDS_OPACITY = "found_words_box_opacity"
     }
 }

@@ -1,0 +1,43 @@
+package com.example.wordchin.presentation
+
+import com.example.wordchin.data.repository.EyeCarePreferencesStore
+import com.example.wordchin.data.repository.EyeCareSettings
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * Unit tests for global hint limiter defaults/clamping, found-words panel opacity bounds,
+ * and UI state helper invariants introduced in the clean-HUD redesign.
+ */
+class HudRedesignStateTest {
+
+    @Test
+    fun initialStateStartsWithFiveHintsAndDefaultOpacity() {
+        val state = GameUiState()
+        assertEquals(5, state.availableHints)
+        assertEquals(5, state.hintsRemaining)
+        assertEquals(0.85f, state.foundWordsBoxOpacity, 0.0001f)
+        assertEquals(0L, state.submitErrorPulseToken)
+        assertEquals(0L, state.coinBurstToken)
+    }
+
+    @Test
+    fun hintsRemainingClampsStrictlyBetweenZeroAndFive() {
+        assertEquals(0, GameUiState(availableHints = -2).hintsRemaining)
+        assertEquals(3, GameUiState(availableHints = 3).hintsRemaining)
+        assertEquals(5, GameUiState(availableHints = 9).hintsRemaining)
+    }
+
+    @Test
+    fun eyeCareDefaultsMatchGlobalHintAndOpacityConstants() {
+        val defaults = EyeCareSettings()
+        assertEquals(EyeCarePreferencesStore.MAX_AVAILABLE_HINTS, defaults.availableHints)
+        assertEquals(1L, defaults.highestRewardedHintStageNumber)
+        assertEquals(EyeCarePreferencesStore.DEFAULT_FOUND_WORDS_OPACITY, defaults.foundWordsBoxOpacity, 0.0001f)
+    }
+
+    @Test
+    fun feedbackAutoDismissIsTwoSeconds() {
+        assertEquals(2_000L, GameViewModel.FEEDBACK_AUTO_DISMISS_MS)
+    }
+}

@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.ui.geometry.Offset
@@ -72,6 +73,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -133,10 +136,12 @@ fun SettingsScreen(
     selectedMusicTrackId: String = MusicTrackRegistry.TRACK_ID_RANDOM,
     customMusicTrackName: String = "",
     musicLoopEnabled: Boolean = false,
+    foundWordsBoxOpacity: Float = 0.85f,
     onDarkModeChange: (DarkModePreference) -> Unit = {},
     onEyeRestReminderChange: (Boolean) -> Unit = {},
     onWarmFilterChange: (Boolean) -> Unit = {},
     onWheelSkinChange: (Int) -> Unit = {},
+    onFoundWordsBoxOpacityChange: (Float) -> Unit = {},
     onOpenSoundSettings: () -> Unit = {},
     onSelectMusicTrack: (String) -> Unit = {},
     onMusicLoopChange: (Boolean) -> Unit = {},
@@ -629,6 +634,76 @@ fun SettingsScreen(
                                 onCheckedChange = onWarmFilterChange,
                                 tag = "warm_filter_toggle"
                             )
+
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            )
+
+                            // 4. Found Words Box Transparency Slider
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Opacity,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = "شفافیت کادر کلمات پیدا شده",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.SemiBold
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = "برای دیدن واضح‌تر پس‌زمینه بازی تنظیم کنید",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = "${PersianDigits.format((foundWordsBoxOpacity * 100f).roundToInt())}٪",
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Slider(
+                                    value = foundWordsBoxOpacity,
+                                    onValueChange = onFoundWordsBoxOpacityChange,
+                                    valueRange = 0.15f..1.0f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.primary,
+                                        activeTrackColor = GoldRich,
+                                        inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_found_box_opacity_slider")
+                                )
+                            }
                         }
                     }
 

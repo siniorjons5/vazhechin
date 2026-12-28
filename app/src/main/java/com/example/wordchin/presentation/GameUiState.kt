@@ -101,10 +101,14 @@ data class GameUiState(
     val hintCostCoins: Long = 0L,
     val hintsUsedInStage: Int = 0,
     val maxHintsPerStage: Int = MAX_HINTS_PER_STAGE,
+    val availableHints: Int = MAX_GLOBAL_HINTS,
     val specialWordClues: List<String> = emptyList(),
     val secondSpecialWordClues: List<String> = emptyList(),
     val revealedClues: List<String> = emptyList(),
     val revealedSecondClues: List<String> = emptyList(),
+    val submitErrorPulseToken: Long = 0L,
+    val coinBurstToken: Long = 0L,
+    val lastCoinsEarned: Long = 0L,
 
     // Timer State (used for live elapsed time in Infinite/Duel and countdown in Timed)
     val elapsedSeconds: Int = 0,
@@ -123,6 +127,7 @@ data class GameUiState(
     val showEyeRestReminder: Boolean = false,
     val eyeRestTriggerCount: Int = 0,
     val selectedWheelSkinId: Int = 1,
+    val foundWordsBoxOpacity: Float = 0.85f,
 
     // Real Stats for Home Utility Dialogs & Dual Word Bank Manager
     val completedStagesCount: Long = 0L,
@@ -156,12 +161,13 @@ data class GameUiState(
     val allSpecialWordsFound: Boolean get() = specialWordFound && (!hasSecondSpecialWord || secondSpecialWordFound)
     val canGoPreviousStage: Boolean get() = currentStageNumber > 1L
 
-    val hintsRemaining: Int get() = (maxHintsPerStage - hintsUsedInStage).coerceAtLeast(0)
+    val hintsRemaining: Int get() = availableHints.coerceIn(0, MAX_GLOBAL_HINTS)
 
     companion object {
         const val TIMED_MODE_DURATION_SECONDS = 90
         const val MIN_WORD_LENGTH = 3
         const val MAX_HINTS_PER_STAGE = 2
+        const val MAX_GLOBAL_HINTS = 5
         const val EYE_REST_INTERVAL_SECONDS = 20 * 60
     }
 }
@@ -208,6 +214,7 @@ sealed interface GameUiEvent {
     data class SetWarmFilterEnabled(val enabled: Boolean) : GameUiEvent
     data object DismissEyeRestReminder : GameUiEvent
     data class SelectWheelSkin(val skinId: Int) : GameUiEvent
+    data class SetFoundWordsBoxOpacity(val opacity: Float) : GameUiEvent
 
     // Word Bank Manager Events (supports both Primary 16k and Reference 60k banks)
     data class OpenWordBank(val bankType: WordBankType = WordBankType.PRIMARY) : GameUiEvent

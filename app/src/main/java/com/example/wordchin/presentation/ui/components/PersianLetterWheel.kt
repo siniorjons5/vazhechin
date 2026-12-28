@@ -112,9 +112,11 @@ private const val IDLE_NUDGE_DURATION_SEC = 0.85f    // Smooth cubic ease durati
 private const val IDLE_NUDGE_ANGLE_RAD = 0.38f       // Small ~22-degree nudge
 private const val FLING_THRESHOLD_RAD = 9.0f         // Unused; tiles stay permanently docked in wheel
 private const val MAX_SPIN_SPEED_RAD = 28.0f         // Maximum spinner speed
-private const val CENTER_TAP_SPIN_SPEED_RAD = 16.5f  // Crisp fidget-spinner launch speed on center tap
-private const val CENTER_TAP_BOOST_RAD = 7.5f        // Extra boost per repeated center tap while spinning
-private const val SPIN_FRICTION_PER_SEC = 1.1f       // Smooth fidget-spinner coast decay
+private const val MAX_HOLD_SPIN_SPEED_RAD = 24.0f    // Soothing max speed during center press-and-hold
+private const val HOLD_SPIN_START_DELAY_SEC = 0.08f  // Immediate gentle response when holding center
+private const val CENTER_TAP_SPIN_SPEED_RAD = 12.0f  // Smooth launch speed on quick center tap
+private const val CENTER_TAP_BOOST_RAD = 5.5f        // Extra boost per repeated center tap
+private const val SPIN_FRICTION_PER_SEC = 0.62f      // Realistic low-friction fidget-spinner coast decay
 private const val SCATTER_DAMPING_PER_SEC = 4.0f     // Unused; kept for constant compatibility
 private const val REGRAB_SPIN_SPEED_RAD = 2.2f       // Below this speed, wheel is nearly at rest
 
@@ -150,6 +152,8 @@ fun PersianLetterWheel(
     var wheelAngleRad by remember { mutableFloatStateOf(0f) }
     var angularVelocity by remember { mutableFloatStateOf(0f) }
     var isHoldingWheel by remember { mutableStateOf(false) }
+    var isCenterHoldAccelerating by remember { mutableStateOf(false) }
+    var centerHoldElapsedSec by remember { mutableFloatStateOf(0f) }
     var draggingTileId by remember { mutableStateOf<String?>(null) }
     var idleElapsedSec by remember { mutableFloatStateOf(0f) }
     var nudgeElapsedSec by remember { mutableFloatStateOf(-1f) }
@@ -167,6 +171,8 @@ fun PersianLetterWheel(
         wheelAngleRad = 0f
         angularVelocity = 0f
         isHoldingWheel = false
+        isCenterHoldAccelerating = false
+        centerHoldElapsedSec = 0f
         draggingTileId = null
         idleElapsedSec = 0f
         nudgeElapsedSec = -1f
@@ -205,10 +211,24 @@ fun PersianLetterWheel(
 
                 val hasDetached = tileStates.any { it.isDetached }
 
-                if (!isHoldingWheel) {
+                if (isCenterHoldAccelerating) {
+                    // Soothing fidget-spinner hold: start slow, progressively accelerate up to max speed
+                    idleElapsedSec = 0f
+                    nudgeElapsedSec = -1f
+                    centerHoldElapsedSec += dt
+                    if (centerHoldElapsedSec >= HOLD_SPIN_START_DELAY_SEC) {
+                        val activeHold = centerHoldElapsedSec - HOLD_SPIN_START_DELAY_SEC
+                        val currentSpeed = abs(angularVelocity)
+                        val accelRate = 2.4f + (activeHold * 3.6f).coerceAtMost(14.0f)
+                        val nextSpeed = (currentSpeed + accelRate * dt)
+                            .coerceAtMost(MAX_HOLD_SPIN_SPEED_RAD)
+                        angularVelocity = centerTapDirection * nextSpeed
+                        wheelAngleRad = wrapAngle(wheelAngleRad + angularVelocity * dt)
+                    }
+                } else if (!isHoldingWheel) {
                     val omegaAbs = abs(angularVelocity)
                     if (omegaAbs > 0.03f) {
-                        // Coast smoothly to a complete stop after a manual flick
+                        // Coast smoothly to a complete stop like a real low-friction fidget spinner
                         nudgeElapsedSec = -1f
                         idleElapsedSec = 0f
                         angularVelocity *= exp(-SPIN_FRICTION_PER_SEC * dt)
@@ -348,15 +368,24 @@ fun PersianLetterWheel(
                             return@awaitEachGesture
                         }
 
-                        val isCenterHubDown = pressedDocked == null && distDown <= outerPx * 0.42f
+                        val isCenterHubDown = pressedDocked == null && distDown <= outerPx * 0.44f
                         val preDownVelocity = angularVelocity
 
-                        // Brake spinner immediately when grabbed/held (like a fidget spinner)
                         idleElapsedSec = 0f
                         nudgeElapsedSec = -1f
-                        var isSpinDragging = pressedDocked == null
-                        if (isSpinDragging) {
+                        var isSpinDragging = pressedDocked == null && !isCenterHubDown
+                        if (isCenterHubDown) {
+                            // Holding the center smoothly spins up the fidget spinner from current speed or rest
                             isHoldingWheel = true
+                            isCenterHoldAccelerating = true
+                            centerHoldElapsedSec = 0f
+                            if (abs(preDownVelocity) > 0.6f) {
+                                centerTapDirection = sign(preDownVelocity)
+                            }
+                        } else if (isSpinDragging) {
+                            // Grabbing the outer rim brakes immediately like a real spinner
+                            isHoldingWheel = true
+                            isCenterHoldAccelerating = false
                             angularVelocity = 0f
                         }
 
@@ -378,24 +407,29 @@ fun PersianLetterWheel(
                                 if (wasQuickTapCandidate && pressedDocked != null && latestEnabled) {
                                     // Clean tap on a docked letter pad!
                                     latestOnLetterClick(pressedDocked.id)
-                                } else if (isCenterHubDown && totalMoveDist <= touchSlop) {
-                                    // Clicking/tapping the center hub launches or boosts the fidget-spinner spin!
-                                    val spinDir = when {
-                                        abs(preDownVelocity) > 0.6f -> sign(preDownVelocity)
-                                        else -> {
-                                            val dir = centerTapDirection
-                                            centerTapDirection = -dir
-                                            dir
-                                        }
-                                    }
-                                    val nextSpeed = if (abs(preDownVelocity) > 1.2f) {
-                                        (abs(preDownVelocity) + CENTER_TAP_BOOST_RAD)
-                                            .coerceAtMost(MAX_SPIN_SPEED_RAD)
-                                    } else {
-                                        CENTER_TAP_SPIN_SPEED_RAD
-                                    }
-                                    angularVelocity = spinDir * nextSpeed
+                                } else if (isCenterHoldAccelerating) {
+                                    val holdSec = centerHoldElapsedSec
+                                    isCenterHoldAccelerating = false
                                     isHoldingWheel = false
+                                    if (holdSec < 0.25f && totalMoveDist <= touchSlop) {
+                                        // Quick tap on center gives a gentle soothing push/boost
+                                        val spinDir = when {
+                                            abs(preDownVelocity) > 0.6f -> sign(preDownVelocity)
+                                            else -> {
+                                                val dir = centerTapDirection
+                                                centerTapDirection = -dir
+                                                dir
+                                            }
+                                        }
+                                        val nextSpeed = if (abs(preDownVelocity) > 1.2f) {
+                                            (abs(preDownVelocity) + CENTER_TAP_BOOST_RAD)
+                                                .coerceAtMost(MAX_SPIN_SPEED_RAD)
+                                        } else {
+                                            CENTER_TAP_SPIN_SPEED_RAD
+                                        }
+                                        angularVelocity = spinDir * nextSpeed
+                                    }
+                                    // Otherwise keep the accelerated velocity so it coasts naturally with inertia!
                                 } else if (isSpinDragging) {
                                     val idleMs = change.uptimeMillis - lastMoveTimeMs
                                     angularVelocity = if (idleMs > 90L) {
@@ -417,6 +451,7 @@ fun PersianLetterWheel(
 
                             if (!isSpinDragging && totalMoveDist > touchSlop) {
                                 isSpinDragging = true
+                                isCenterHoldAccelerating = false
                                 wasQuickTapCandidate = false
                                 isHoldingWheel = true
                                 angularVelocity = 0f

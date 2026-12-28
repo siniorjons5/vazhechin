@@ -115,7 +115,9 @@ class GameViewModel(
             },
             musicLoopEnabled = initialEyeCare.musicLoopEnabled,
             customMusicTrackName = initialEyeCare.customMusicTrackName,
-            customMusicTrackPath = initialEyeCare.customMusicTrackPath
+            customMusicTrackPath = initialEyeCare.customMusicTrackPath,
+            availableHints = initialEyeCare.availableHints,
+            foundWordsBoxOpacity = initialEyeCare.foundWordsBoxOpacity
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
@@ -124,9 +126,11 @@ class GameViewModel(
     private var spentCoins: Long = initialEyeCare.spentCoins
     private var needsContinuePrompt: Boolean = initialEyeCare.needsContinuePrompt
     private var redHintSwapStageNumber: Long = initialEyeCare.redHintSwapStageNumber
+    private var highestRewardedHintStageNumber: Long = initialEyeCare.highestRewardedHintStageNumber
     private var timerJob: Job? = null
     private var eyeRestTimerJob: Job? = null
     private var eyeRestDismissJob: Job? = null
+    private var feedbackDismissJob: Job? = null
     private var activePlaySecondsForEyeRest: Int = 0
 
     init {
@@ -278,6 +282,7 @@ class GameViewModel(
                 revealHintLetter()
             }
             is GameUiEvent.DismissFeedbackTapped -> {
+                feedbackDismissJob?.cancel()
                 _uiState.update { it.copy(feedback = null) }
             }
             is GameUiEvent.NewRoundTapped, is GameUiEvent.RetryStageTapped, is GameUiEvent.RetryLevelTapped -> {
@@ -490,6 +495,14 @@ class GameViewModel(
                 val validId = WheelSkinRegistry.optionFor(event.skinId).id
                 eyeCareStore.saveSelectedWheelSkinId(validId)
                 _uiState.update { it.copy(selectedWheelSkinId = validId) }
+            }
+            is GameUiEvent.SetFoundWordsBoxOpacity -> {
+                val clamped = event.opacity.coerceIn(
+                    EyeCarePreferencesStore.MIN_FOUND_WORDS_OPACITY,
+                    1f
+                )
+                eyeCareStore.saveFoundWordsBoxOpacity(clamped)
+                _uiState.update { it.copy(foundWordsBoxOpacity = clamped) }
             }
             is GameUiEvent.OpenWordBank -> {
                 stopTimer()
@@ -1016,14 +1029,34 @@ class GameViewModel(
         }
     }
 
+    private fun setTimedFeedback(banner: FeedbackBanner?) {
+        feedbackDismissJob?.cancel()
+        _uiState.update { it.copy(feedback = banner) }
+        if (banner != null) {
+            feedbackDismissJob = viewModelScope.launch {
+                delay(FEEDBACK_AUTO_DISMISS_MS)
+                _uiState.update { current ->
+                    if (current.feedback === banner) current.copy(feedback = null) else current
+                }
+            }
+        }
+    }
+
+    private fun consumeOneGlobalHint(): Int {
+        val next = (_uiState.value.availableHints - 1).coerceIn(0, GameUiState.MAX_GLOBAL_HINTS)
+        eyeCareStore.saveAvailableHints(next)
+        return next
+    }
+
     private fun revealHintLetter() {
         val state = _uiState.value
         if (state.isTimeUp || state.allSpecialWordsFound || state.isLoadingStage) return
 
-        // When Hint button is RED (0 hints left): allow a ONE-TIME free swap of the special word(s).
-        // If swap is impossible or already used in this stage, return to previous stage to collect gold.
-        if (state.hintsUsedInStage >= state.maxHintsPerStage) {
-            handleRedHintRescue()
+        // Global persistent hint limiter: 0..5 across stages (+1 on advancing to each new stage)
+        if (state.availableHints <= 0) {
+            setTimedFeedback(
+                FeedbackBanner.Info("کمکی باقی نمانده! با رفتن به مرحله بعد ۱ کمک اضافه می‌شود.")
+            )
             return
         }
 
@@ -1040,26 +1073,20 @@ class GameViewModel(
             val nextClue = activeClues[clueIndex]
             val updatedRevealed = alreadyRevealedClues + nextClue
             val usedNow = state.hintsUsedInStage + 1
-            val remainingNow = (state.maxHintsPerStage - usedNow).coerceAtLeast(0)
+            val remainingGlobal = consumeOneGlobalHint()
             val clueNumberFa = PersianDigits.format(clueIndex + 1)
             val clueTotalFa = PersianDigits.format(activeClues.size)
-            val remainingFa = PersianDigits.format(remainingNow)
-            val extraNote = if (remainingNow == 0 && !state.redHintSwapUsedInStage) {
-                " (با لمس دوباره دکمه قرمز می‌توانید یک‌بار کلمه ویژه را عوض کنید)"
-            } else {
-                ""
-            }
+            val banner = FeedbackBanner.Info("سرنخ $clueNumberFa از $clueTotalFa: «$nextClue»")
             _uiState.update {
                 it.copy(
                     revealedClues = if (revealPrimary) updatedRevealed else it.revealedClues,
                     revealedSecondClues = if (!revealPrimary) updatedRevealed else it.revealedSecondClues,
                     hintsUsedInStage = usedNow,
-                    hintCostCoins = 0L,
-                    feedback = FeedbackBanner.Info(
-                        "سرنخ $clueNumberFa از $clueTotalFa: «$nextClue» ($remainingFa سرنخ باقی‌مانده)$extraNote"
-                    )
+                    availableHints = remainingGlobal,
+                    hintCostCoins = 0L
                 )
             }
+            setTimedFeedback(banner)
             return
         }
 
@@ -1071,20 +1098,19 @@ class GameViewModel(
             val nextClue = state.secondSpecialWordClues[clueIndex]
             val updatedRevealed = state.revealedSecondClues + nextClue
             val usedNow = state.hintsUsedInStage + 1
-            val remainingNow = (state.maxHintsPerStage - usedNow).coerceAtLeast(0)
+            val remainingGlobal = consumeOneGlobalHint()
             val clueNumberFa = PersianDigits.format(clueIndex + 1)
             val clueTotalFa = PersianDigits.format(state.secondSpecialWordClues.size)
-            val remainingFa = PersianDigits.format(remainingNow)
+            val banner = FeedbackBanner.Info("سرنخ دوم ($clueNumberFa از $clueTotalFa): «$nextClue»")
             _uiState.update {
                 it.copy(
                     revealedSecondClues = updatedRevealed,
                     hintsUsedInStage = usedNow,
-                    hintCostCoins = 0L,
-                    feedback = FeedbackBanner.Info(
-                        "سرنخ کلمه دوم ($clueNumberFa از $clueTotalFa): «$nextClue» ($remainingFa سرنخ باقی‌مانده)"
-                    )
+                    availableHints = remainingGlobal,
+                    hintCostCoins = 0L
                 )
             }
+            setTimedFeedback(banner)
             return
         }
 
@@ -1107,41 +1133,32 @@ class GameViewModel(
                     state.secondSpecialWordText[it].isWhitespace()
             }
             if (secUnrevealed.isEmpty()) {
-                _uiState.update {
-                    it.copy(feedback = FeedbackBanner.Info("دیگر راهنمایی برای این مرحله باقی نمانده است."))
-                }
+                setTimedFeedback(FeedbackBanner.Info("دیگر راهنمایی برای این مرحله باقی نمانده است."))
                 return
             }
             finalPrimary = false
             finalWord = state.secondSpecialWordText
             finalIndex = secUnrevealed.first()
         } else {
-            _uiState.update {
-                it.copy(feedback = FeedbackBanner.Info("دیگر راهنمایی برای این مرحله باقی نمانده است."))
-            }
+            setTimedFeedback(FeedbackBanner.Info("دیگر راهنمایی برای این مرحله باقی نمانده است."))
             return
         }
 
         val revealedChar = finalWord[finalIndex]
         val usedNow = state.hintsUsedInStage + 1
-        val remainingNow = (state.maxHintsPerStage - usedNow).coerceAtLeast(0)
-        val extraNote = if (remainingNow == 0 && !state.redHintSwapUsedInStage) {
-            " (با لمس دوباره دکمه قرمز می‌توانید یک‌بار کلمه ویژه را عوض کنید)"
-        } else {
-            ""
-        }
+        val remainingGlobal = consumeOneGlobalHint()
+        val banner = FeedbackBanner.Info("حرف «$revealedChar» در کلمه ویژه وجود دارد.")
 
         _uiState.update {
             it.copy(
                 revealedSpecialIndices = if (finalPrimary) it.revealedSpecialIndices + finalIndex else it.revealedSpecialIndices,
                 revealedSecondSpecialIndices = if (!finalPrimary) it.revealedSecondSpecialIndices + finalIndex else it.revealedSecondSpecialIndices,
                 hintsUsedInStage = usedNow,
-                hintCostCoins = 0L,
-                feedback = FeedbackBanner.Info(
-                    "راهنما: یکی از حروف کلمه ویژه «$revealedChar» است ($remainingNow راهنمای باقی‌مانده).$extraNote"
-                )
+                availableHints = remainingGlobal,
+                hintCostCoins = 0L
             )
         }
+        setTimedFeedback(banner)
     }
 
     private fun handleRedHintRescue() {
@@ -1358,6 +1375,7 @@ class GameViewModel(
                 totalScore = 0L,
                 completedStagesCount = 0L,
                 discoveredWordsCount = 0,
+                availableHints = GameUiState.MAX_GLOBAL_HINTS,
                 feedback = null
             )
         }
@@ -1365,9 +1383,12 @@ class GameViewModel(
             spentCoins = 0L
             needsContinuePrompt = false
             redHintSwapStageNumber = 0L
+            highestRewardedHintStageNumber = 1L
             eyeCareStore.saveSpentCoins(0L)
             eyeCareStore.saveNeedsContinuePrompt(false)
             eyeCareStore.saveRedHintSwapStageNumber(0L)
+            eyeCareStore.saveAvailableHints(GameUiState.MAX_GLOBAL_HINTS)
+            eyeCareStore.saveHighestRewardedHintStageNumber(1L)
             currentStageId = 0L
             withContext(Dispatchers.IO) {
                 stageRepository.resetAllStages()
@@ -1596,6 +1617,18 @@ class GameViewModel(
                     val totalCluesCount = primaryClues.size + secondaryClues.size
                     val resolvedMaxHints = if (totalCluesCount > 0) totalCluesCount else maxHints
 
+                    // Award +1 hint (max 5) ONLY when reaching a brand-new stage
+                    val updatedHints = if (result.stageNumber > highestRewardedHintStageNumber) {
+                        highestRewardedHintStageNumber = result.stageNumber
+                        eyeCareStore.saveHighestRewardedHintStageNumber(result.stageNumber)
+                        val nextCount = (_uiState.value.availableHints + 1)
+                            .coerceAtMost(GameUiState.MAX_GLOBAL_HINTS)
+                        eyeCareStore.saveAvailableHints(nextCount)
+                        nextCount
+                    } else {
+                        _uiState.value.availableHints
+                    }
+
                     _uiState.update {
                         it.copy(
                             isLoadingStage = false,
@@ -1605,6 +1638,7 @@ class GameViewModel(
                             hintCostCoins = calculateHintCost(result.stageNumber),
                             hintsUsedInStage = 0,
                             maxHintsPerStage = resolvedMaxHints,
+                            availableHints = updatedHints,
                             specialWordClues = primaryClues,
                             secondSpecialWordClues = secondaryClues,
                             revealedClues = emptyList(),
@@ -1632,10 +1666,10 @@ class GameViewModel(
                                     displayString = letter.displayString,
                                     isSelected = false
                                 )
-                            },
-                            feedback = initialFeedback
+                            }
                         )
                     }
+                    setTimedFeedback(initialFeedback)
                     startTimerIfNeeded()
                 }
 
@@ -1691,7 +1725,8 @@ class GameViewModel(
             syncLetterState()
             _uiState.update {
                 it.copy(
-                    feedback = FeedbackBanner.Error("طول واژه باید حداقل ۳ حرف باشد.")
+                    submitErrorPulseToken = it.submitErrorPulseToken + 1L,
+                    feedback = null
                 )
             }
             return
@@ -1708,21 +1743,25 @@ class GameViewModel(
                 }
 
                 is WordDiscoveryInStageResult.AlreadyDiscoveredInStage -> {
+                    // Turn check button red and clear word; suppress duplicate toast per UX request
                     letterEngine.clearSelection()
                     syncLetterState()
                     _uiState.update {
                         it.copy(
-                            feedback = FeedbackBanner.Error("کلمه «${result.word}» قبلاً در این مرحله ثبت شده است.")
+                            submitErrorPulseToken = it.submitErrorPulseToken + 1L,
+                            feedback = null
                         )
                     }
                 }
 
                 is WordDiscoveryInStageResult.PreviouslyDiscovered -> {
+                    // Turn check button red and clear word; suppress duplicate toast per UX request
                     letterEngine.clearSelection()
                     syncLetterState()
                     _uiState.update {
                         it.copy(
-                            feedback = FeedbackBanner.Error("کلمه «${result.word}» قبلاً در مراحل گذشته کشف شده است.")
+                            submitErrorPulseToken = it.submitErrorPulseToken + 1L,
+                            feedback = null
                         )
                     }
                 }
@@ -1761,13 +1800,18 @@ class GameViewModel(
                             syncLetterState()
                             _uiState.update {
                                 it.copy(
-                                    feedback = FeedbackBanner.Error("کلمه «$cleanWord» قبلاً در مراحل گذشته کشف شده است.")
+                                    submitErrorPulseToken = it.submitErrorPulseToken + 1L,
+                                    feedback = null
                                 )
                             }
                         }
                         else -> {
+                            // Clear word + flash check button red, and offer adding the new word to a bank
+                            letterEngine.clearSelection()
+                            syncLetterState()
                             _uiState.update {
                                 it.copy(
+                                    submitErrorPulseToken = it.submitErrorPulseToken + 1L,
                                     pendingWordToAdd = cleanWord,
                                     pendingWordToAddLength = visibleLen,
                                     feedback = null
@@ -1810,33 +1854,9 @@ class GameViewModel(
         }
 
         val isStageNowCompleted = currentState.isStageCompleted || result.isStageNowCompleted
-        val feedbackBanner = customBanner ?: when (result.role) {
-            WordRole.SPECIAL -> {
-                if (result.isStageNowCompleted) {
-                    FeedbackBanner.Success(
-                        "آفرین! کلمه ویژه «${result.word}» کشف شد! (+${result.rewardAwarded} سکه) — می‌توانید در همین مرحله بمانید یا به مرحله بعد بروید.",
-                        result.rewardAwarded
-                    )
-                } else {
-                    FeedbackBanner.Success(
-                        "عالی! اولین کلمه ویژه «${result.word}» کشف شد! (+${result.rewardAwarded} سکه) — یک کلمه ویژه دیگر باقی مانده است.",
-                        result.rewardAwarded
-                    )
-                }
-            }
-            WordRole.BONUS -> {
-                FeedbackBanner.Success(
-                    "فوق‌العاده! کلمه بونوس «${result.word}» کشف شد! (+${result.rewardAwarded} سکه)",
-                    result.rewardAwarded
-                )
-            }
-            WordRole.REGULAR -> {
-                FeedbackBanner.Success(
-                    "کلمه «${result.word}» ثبت شد (+${result.rewardAwarded} سکه)",
-                    result.rewardAwarded
-                )
-            }
-        }
+        // Suppress routine "word registered / points earned" toast per UX request to keep the backdrop clean.
+        // Coin-increase animation and colored pill badge in Found Words give instant rewarding feedback.
+        val feedbackBanner = customBanner
 
         if (result.isStageNowCompleted) {
             stopTimer()
@@ -1845,6 +1865,8 @@ class GameViewModel(
         _uiState.update {
             it.copy(
                 totalScore = newScore,
+                coinBurstToken = if (result.rewardAwarded > 0L) it.coinBurstToken + 1L else it.coinBurstToken,
+                lastCoinsEarned = if (result.rewardAwarded > 0L) result.rewardAwarded else it.lastCoinsEarned,
                 isStageCompleted = isStageNowCompleted,
                 specialWordFound = it.specialWordFound || matchedPrimarySpecial || (result.isSpecialWord && !matchedSecondarySpecial),
                 secondSpecialWordFound = it.secondSpecialWordFound || matchedSecondarySpecial,
@@ -1852,10 +1874,10 @@ class GameViewModel(
                 foundWords = listOf(newFound) + it.foundWords,
                 duelPlayer1Score = nextP1,
                 duelPlayer2Score = nextP2,
-                duelActivePlayer = nextPlayer,
-                feedback = feedbackBanner
+                duelActivePlayer = nextPlayer
             )
         }
+        setTimedFeedback(feedbackBanner)
         withContext(Dispatchers.IO) {
             lifecycleManager.recycleConsumedWordsIfNeeded(masterDictionary.getAllWords())
         }
@@ -2033,7 +2055,12 @@ class GameViewModel(
         stopTimer()
         stopEyeRestTimer()
         eyeRestDismissJob?.cancel()
+        feedbackDismissJob?.cancel()
         super.onCleared()
+    }
+
+    companion object {
+        const val FEEDBACK_AUTO_DISMISS_MS = 2_000L
     }
 
     class Factory(private val application: Application) : ViewModelProvider.Factory {

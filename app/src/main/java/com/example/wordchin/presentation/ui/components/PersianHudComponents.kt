@@ -1,6 +1,9 @@
 package com.example.wordchin.presentation.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +40,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -44,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.ui.theme.CrimsonMid
 import com.example.ui.theme.GoldBright
@@ -53,6 +59,9 @@ import com.example.ui.theme.GoldShadow
 import com.example.ui.theme.WalnutDark
 import com.example.ui.theme.WalnutLight
 import com.example.ui.theme.WalnutMid
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Formats integers/longs with Persian digits and optional thousands separator.
@@ -116,12 +125,40 @@ object PersianDigits {
 fun OrnateCoinPill(
     coins: Long,
     modifier: Modifier = Modifier,
+    coinBurstToken: Long = 0L,
+    lastCoinsEarned: Long = 0L,
     onClick: (() -> Unit)? = null
 ) {
     val pillShape = RoundedCornerShape(50)
+    val burstProgress = remember { Animatable(1f) }
+
+    LaunchedEffect(coinBurstToken) {
+        if (coinBurstToken > 0L) {
+            burstProgress.snapTo(0f)
+            burstProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 820, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    val p = burstProgress.value
+    val isBursting = coinBurstToken > 0L && p < 0.99f
+    // Impact pulse on the pill around p = 0.35..0.68
+    val pillScale = if (isBursting && p in 0.30f..0.72f) {
+        val local = (p - 0.30f) / 0.42f
+        1f + 0.14f * sin(local * PI).toFloat()
+    } else {
+        1f
+    }
+
     val baseModifier = modifier
-        .height(40.dp)
+        .height(44.dp)
         .widthIn(min = 96.dp)
+        .graphicsLayer {
+            scaleX = pillScale
+            scaleY = pillScale
+        }
         .then(
             if (onClick != null) {
                 Modifier
@@ -148,7 +185,13 @@ fun OrnateCoinPill(
                 )
                 .border(
                     width = 2.dp,
-                    brush = Brush.verticalGradient(listOf(GoldHighlight, GoldRich, GoldShadow)),
+                    brush = Brush.verticalGradient(
+                        if (isBursting && p in 0.30f..0.78f) {
+                            listOf(Color.White, GoldHighlight, GoldBright)
+                        } else {
+                            listOf(GoldHighlight, GoldRich, GoldShadow)
+                        }
+                    ),
                     shape = pillShape
                 )
                 .padding(start = 12.dp, end = 34.dp),
@@ -160,7 +203,7 @@ fun OrnateCoinPill(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 15.sp
                 ),
-                color = Color.White,
+                color = if (isBursting && p in 0.32f..0.72f) GoldHighlight else Color.White,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
@@ -175,8 +218,105 @@ fun OrnateCoinPill(
             modifier = Modifier
                 .size(38.dp)
                 .offset(x = 2.dp)
+                .graphicsLayer {
+                    if (isBursting && p in 0.32f..0.68f) {
+                        val lp = (p - 0.32f) / 0.36f
+                        val s = 1f + 0.28f * sin(lp * PI).toFloat()
+                        scaleX = s
+                        scaleY = s
+                        rotationZ = 22f * sin(lp * PI).toFloat()
+                    }
+                }
                 .shadow(3.dp, CircleShape)
         )
+
+        // Transparent flying-coin + radial sparkle burst overlay (zero dark background box!)
+        if (isBursting) {
+            // 1. Arcing golden coin flying into the medallion (0.0 -> 0.42)
+            if (p <= 0.42f) {
+                val fp = (p / 0.42f).coerceIn(0f, 1f)
+                val arcX = -46f * (1f - fp)
+                val arcY = -30f * (1f - fp) - 18f * sin(fp * PI).toFloat()
+                val coinAlpha = if (fp < 0.15f) fp / 0.15f else 1f
+                Image(
+                    painter = painterResource(id = R.drawable.ic_coin),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .align(Alignment.CenterEnd)
+                        .zIndex(20f)
+                        .graphicsLayer {
+                            translationX = arcX.dp.toPx()
+                            translationY = arcY.dp.toPx()
+                            rotationZ = fp * 220f
+                            alpha = coinAlpha
+                            val sc = 0.72f + 0.40f * fp
+                            scaleX = sc
+                            scaleY = sc
+                        }
+                )
+            }
+
+            // 2. Radiant golden star-burst ring and twinkling sparks (0.34 -> 0.96)
+            if (p >= 0.34f) {
+                val sp = ((p - 0.34f) / 0.62f).coerceIn(0f, 1f)
+                val sparkAlpha = (1f - sp).coerceIn(0f, 1f)
+                Canvas(
+                    modifier = Modifier
+                        .size(92.dp)
+                        .align(Alignment.CenterEnd)
+                        .offset(x = 26.dp)
+                        .zIndex(19f)
+                ) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val maxRadius = size.minDimension * 0.48f
+                    drawCircle(
+                        color = GoldHighlight.copy(alpha = sparkAlpha * 0.55f),
+                        radius = 12.dp.toPx() + maxRadius * sp,
+                        center = center,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = (2.8f * (1f - sp * 0.6f)).dp.toPx()
+                        )
+                    )
+                    val rayCount = 8
+                    for (i in 0 until rayCount) {
+                        val angle = (i * 2.0 * PI / rayCount) + sp * 0.4
+                        val rDist = (14f + 30f * sp).dp.toPx()
+                        val pt = Offset(
+                            center.x + (cos(angle) * rDist).toFloat(),
+                            center.y + (sin(angle) * rDist).toFloat()
+                        )
+                        drawCircle(
+                            color = (if (i % 2 == 0) Color.White else GoldBright)
+                                .copy(alpha = sparkAlpha),
+                            radius = (3.4f - 1.8f * sp).dp.toPx(),
+                            center = pt
+                        )
+                    }
+                }
+            }
+
+            // 3. Subtle floating "+N" indicator drifting up and fading away
+            if (lastCoinsEarned > 0L && p >= 0.25f) {
+                val tp = ((p - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                Text(
+                    text = "+${PersianDigits.format(lastCoinsEarned)}",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.Black,
+                        fontSize = 14.sp
+                    ),
+                    color = GoldHighlight,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .zIndex(21f)
+                        .graphicsLayer {
+                            translationY = (-8f - 24f * tp).dp.toPx()
+                            alpha = (1f - tp * tp).coerceIn(0f, 1f)
+                        }
+                )
+            }
+        }
     }
 }
 
@@ -242,73 +382,41 @@ fun OrnateCircleSpriteButton(
 }
 
 /**
- * Symmetrical lapis-and-gold Persian crest displaying the stage number in the main blue body
- * and the mode glyph (e.g., ∞) centered inside the lower hexagonal badge socket.
+ * Symmetrical lapis-and-gold Persian plaque displaying the stage number centered inside.
  */
 @Composable
 fun OrnateStageCrest(
     stageLabel: String,
-    subBadgeText: String,
+    subBadgeText: String = "",
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
-            .widthIn(min = 142.dp, max = 168.dp)
-            .height(72.dp)
+            .widthIn(min = 128.dp, max = 162.dp)
+            .height(58.dp),
+        contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(id = R.drawable.ui_stage_crest),
+            painter = painterResource(id = R.drawable.ui_stage_plaque),
             contentDescription = null,
-            contentScale = ContentScale.FillBounds,
+            contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
 
-        // Stage label centered inside the main lapis blue crest body (vertical center ~44%)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 15.dp)
-                .height(34.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = stageLabel,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 15.sp,
-                    lineHeight = 16.sp,
-                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(
-                        includeFontPadding = false
-                    )
-                ),
-                color = GoldHighlight,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
-
-        // Mode glyph (∞ / ⏱ / ⚔) centered squarely inside the lower hexagonal badge pocket (~83%)
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 3.dp)
-                .size(width = 36.dp, height = 18.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = subBadgeText,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.Black,
-                    fontSize = 14.sp,
-                    lineHeight = 14.sp,
-                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(
-                        includeFontPadding = false
-                    )
-                ),
-                color = GoldBright,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        Text(
+            text = stageLabel,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 14.sp,
+                lineHeight = 16.sp,
+                platformStyle = androidx.compose.ui.text.PlatformTextStyle(
+                    includeFontPadding = false
+                )
+            ),
+            color = GoldHighlight,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 24.dp)
+        )
     }
 }
