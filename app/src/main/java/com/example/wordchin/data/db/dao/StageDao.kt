@@ -65,6 +65,9 @@ interface StageDao {
     @Query("SELECT COUNT(*) FROM game_stages WHERE isCompleted = 1")
     suspend fun countCompletedStages(): Long
 
+    @Query("SELECT COUNT(DISTINCT normalizedWord) FROM stage_words WHERE isDiscovered = 1")
+    suspend fun countDistinctDiscoveredWords(): Int
+
     @Query("DELETE FROM stage_words WHERE stageId = :stageId")
     suspend fun deleteStageWords(stageId: Long)
 

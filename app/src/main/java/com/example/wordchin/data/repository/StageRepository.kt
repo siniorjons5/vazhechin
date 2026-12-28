@@ -23,6 +23,7 @@ interface StageRepository {
     suspend fun getTotalScore(): Long
     suspend fun getHighestStageNumber(): Long
     suspend fun countCompletedStages(): Long
+    suspend fun countDistinctDiscoveredWords(): Int = -1
     suspend fun deleteStage(stageId: Long) {}
     suspend fun resetAllStages() {}
 }
@@ -92,6 +93,8 @@ class RoomStageRepository(
         stageDao.getHighestStage()?.stageNumber ?: 0L
 
     override suspend fun countCompletedStages(): Long = stageDao.countCompletedStages()
+
+    override suspend fun countDistinctDiscoveredWords(): Int = stageDao.countDistinctDiscoveredWords()
 
     override suspend fun deleteStage(stageId: Long) {
         stageDao.deleteStageWords(stageId)

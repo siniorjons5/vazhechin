@@ -48,6 +48,12 @@ class StageGenerationEngine(
     ): Boolean {
         val targetLength = requiredSpecialWordLength(stageNumber)
         val requiredSpecials = requiredSpecialWordCount(stageNumber)
+        val masterWords = masterDictionary.getAllWords()
+        lifecycleManager.recycleConsumedWordsIfNeeded(
+            masterWords = masterWords,
+            minWordLength = minWordLength,
+            maxWheelSlots = MAX_WHEEL_SLOTS
+        )
         val discoveredWords = lifecycleManager.getDiscoveredWords()
         val uniqueCharCache = HashMap<String, Set<Char>>()
         val candidates = ArrayList<String>()
@@ -94,6 +100,12 @@ class StageGenerationEngine(
 
         val targetLength = requiredSpecialWordLength(stageNumber)
         val requiredSpecials = requiredSpecialWordCount(stageNumber)
+        val masterWords = masterDictionary.getAllWords()
+        lifecycleManager.recycleConsumedWordsIfNeeded(
+            masterWords = masterWords,
+            minWordLength = minWordLength,
+            maxWheelSlots = MAX_WHEEL_SLOTS
+        )
         val discoveredWords = lifecycleManager.getDiscoveredWords()
         val eligibleWords = ArrayList<String>()
         val exactLengthCandidates = ArrayList<String>()

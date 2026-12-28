@@ -184,6 +184,7 @@ class GameViewModel(
                     lifecycleManager.deleteWords(primaryDeleted)
                 }
                 lifecycleManager.registerVocabulary(masterDictionary.getAllWords())
+                lifecycleManager.recycleConsumedWordsIfNeeded(masterDictionary.getAllWords())
 
                 // 2. Load Reference (60k validation) bank
                 val refDeleted = referenceDeletionStore.loadDeletedWords()
@@ -1304,7 +1305,10 @@ class GameViewModel(
             stageRepository.countCompletedStages()
         }
         val discovered = withContext(Dispatchers.IO) {
-            lifecycleManager.getDiscoveredWords().size
+            maxOf(
+                stageRepository.countDistinctDiscoveredWords(),
+                lifecycleManager.getDiscoveredWords().size
+            )
         }
         val total = masterDictionary.size()
         val refTotal = validationDictionary.size()
@@ -1732,6 +1736,9 @@ class GameViewModel(
                 feedback = feedbackBanner
             )
         }
+        withContext(Dispatchers.IO) {
+            lifecycleManager.recycleConsumedWordsIfNeeded(masterDictionary.getAllWords())
+        }
         refreshStats()
     }
 
@@ -1926,6 +1933,15 @@ private class InMemoryVocabularyDaoFallback : com.example.wordchin.data.db.dao.V
 
     override suspend fun getWordLifecycle(word: String) = db[word]
     override suspend fun getDiscoveredWords() = db.values.filter { it.status == com.example.wordchin.domain.model.VocabularyStatus.DISCOVERED }.map { it.normalizedWord }
+    override suspend fun getDiscoveredWordsOrdered() = db.values
+        .filter { it.status == com.example.wordchin.domain.model.VocabularyStatus.DISCOVERED }
+        .sortedWith(
+            compareBy<com.example.wordchin.data.db.entity.WordLifecycleEntity>(
+                { it.discoveredAtTimestamp ?: it.updatedAt },
+                { it.updatedAt },
+                { it.normalizedWord }
+            )
+        )
     override suspend fun getActiveWords() = db.values.filter { it.status == com.example.wordchin.domain.model.VocabularyStatus.ACTIVE }.map { it.normalizedWord }
     override suspend fun getAvailableWords() = db.values.filter { it.status == com.example.wordchin.domain.model.VocabularyStatus.AVAILABLE }.map { it.normalizedWord }
     override suspend fun countByStatus(status: com.example.wordchin.domain.model.VocabularyStatus) = db.values.count { it.status == status }
@@ -1947,6 +1963,21 @@ private class InMemoryVocabularyDaoFallback : com.example.wordchin.data.db.dao.V
         var c = 0
         words.forEach {
             db[it] = com.example.wordchin.data.db.entity.WordLifecycleEntity(it, com.example.wordchin.domain.model.VocabularyStatus.DISCOVERED, null, null, timestamp, timestamp)
+            c++
+        }
+        return c
+    }
+    override suspend fun recycleDiscoveredWordsToAvailable(words: List<String>, updatedAt: Long): Int {
+        val wordSet = words.toSet()
+        var c = 0
+        db.values.filter { it.status == com.example.wordchin.domain.model.VocabularyStatus.DISCOVERED && wordSet.contains(it.normalizedWord) }.forEach {
+            db[it.normalizedWord] = it.copy(
+                status = com.example.wordchin.domain.model.VocabularyStatus.AVAILABLE,
+                activeStageId = null,
+                activeLevelId = null,
+                discoveredAtTimestamp = null,
+                updatedAt = updatedAt
+            )
             c++
         }
         return c
@@ -2025,6 +2056,8 @@ private class InMemoryStageRepositoryFallback : StageRepository {
     override suspend fun getTotalScore(): Long = stages.values.sumOf { it.scoreEarned }
     override suspend fun getHighestStageNumber(): Long = stages.values.maxOfOrNull { it.stageNumber } ?: 0L
     override suspend fun countCompletedStages(): Long = stages.values.count { it.isCompleted }.toLong()
+    override suspend fun countDistinctDiscoveredWords(): Int =
+        words.values.asSequence().flatten().filter { it.isDiscovered }.map { it.normalizedWord }.distinct().count()
     override suspend fun deleteStage(stageId: Long) {
         words.remove(stageId)
         stages.remove(stageId)

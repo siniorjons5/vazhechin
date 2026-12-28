@@ -39,6 +39,9 @@ class LevelGenerationEngineTest {
 
         override suspend fun getWordLifecycle(word: String) = storage[word]
         override suspend fun getDiscoveredWords() = storage.values.filter { it.status == VocabularyStatus.DISCOVERED }.map { it.normalizedWord }
+        override suspend fun getDiscoveredWordsOrdered() = storage.values
+            .filter { it.status == VocabularyStatus.DISCOVERED }
+            .sortedWith(compareBy({ it.discoveredAtTimestamp ?: it.updatedAt }, { it.updatedAt }, { it.normalizedWord }))
         override suspend fun getActiveWords() = storage.values.filter { it.status == VocabularyStatus.ACTIVE }.map { it.normalizedWord }
         override suspend fun getAvailableWords() = storage.values.filter { it.status == VocabularyStatus.AVAILABLE }.map { it.normalizedWord }
         override suspend fun countByStatus(status: VocabularyStatus) = storage.values.count { it.status == status }
@@ -69,10 +72,48 @@ class LevelGenerationEngineTest {
         override suspend fun markWordsDiscovered(words: List<String>, timestamp: Long): Int {
             var c = 0
             words.forEach {
-                storage[it] = WordLifecycleEntity(it, VocabularyStatus.DISCOVERED, null, timestamp, timestamp)
+                storage[it] = WordLifecycleEntity(it, VocabularyStatus.DISCOVERED, null, null, timestamp, timestamp)
                 c++
             }
             return c
+        }
+
+        override suspend fun recycleDiscoveredWordsToAvailable(words: List<String>, updatedAt: Long): Int {
+            val wordSet = words.toSet()
+            var c = 0
+            storage.values.filter { it.status == VocabularyStatus.DISCOVERED && wordSet.contains(it.normalizedWord) }.forEach {
+                storage[it.normalizedWord] = it.copy(
+                    status = VocabularyStatus.AVAILABLE,
+                    activeStageId = null,
+                    activeLevelId = null,
+                    discoveredAtTimestamp = null,
+                    updatedAt = updatedAt
+                )
+                c++
+            }
+            return c
+        }
+
+        override suspend fun deleteWords(words: List<String>): Int {
+            var c = 0
+            words.forEach { if (storage.remove(it) != null) c++ }
+            return c
+        }
+
+        override suspend fun resetAllWordsToAvailable(updatedAt: Long): Int {
+            val count = storage.size
+            storage.keys.toList().forEach { key ->
+                storage[key]?.let { old ->
+                    storage[key] = old.copy(
+                        status = VocabularyStatus.AVAILABLE,
+                        activeStageId = null,
+                        activeLevelId = null,
+                        discoveredAtTimestamp = null,
+                        updatedAt = updatedAt
+                    )
+                }
+            }
+            return count
         }
     }
 

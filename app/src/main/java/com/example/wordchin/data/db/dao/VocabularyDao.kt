@@ -20,6 +20,12 @@ interface VocabularyDao {
     @Query("SELECT normalizedWord FROM vocabulary_lifecycle WHERE status = 'DISCOVERED'")
     suspend fun getDiscoveredWords(): List<String>
 
+    @Query(
+        "SELECT * FROM vocabulary_lifecycle WHERE status = 'DISCOVERED' " +
+            "ORDER BY COALESCE(discoveredAtTimestamp, updatedAt) ASC, updatedAt ASC, normalizedWord ASC"
+    )
+    suspend fun getDiscoveredWordsOrdered(): List<WordLifecycleEntity>
+
     @Query("SELECT normalizedWord FROM vocabulary_lifecycle WHERE status = 'ACTIVE'")
     suspend fun getActiveWords(): List<String>
 
@@ -50,6 +56,16 @@ interface VocabularyDao {
 
     @Query("UPDATE vocabulary_lifecycle SET status = 'DISCOVERED', activeStageId = NULL, activeLevelId = NULL, discoveredAtTimestamp = :timestamp, updatedAt = :timestamp WHERE normalizedWord IN (:words)")
     suspend fun markWordsDiscovered(words: List<String>, timestamp: Long = System.currentTimeMillis()): Int
+
+    @Query(
+        "UPDATE vocabulary_lifecycle SET status = 'AVAILABLE', activeStageId = NULL, activeLevelId = NULL, " +
+            "discoveredAtTimestamp = NULL, updatedAt = :updatedAt " +
+            "WHERE status = 'DISCOVERED' AND normalizedWord IN (:words)"
+    )
+    suspend fun recycleDiscoveredWordsToAvailable(
+        words: List<String>,
+        updatedAt: Long = System.currentTimeMillis()
+    ): Int
 
     @Query("DELETE FROM vocabulary_lifecycle WHERE normalizedWord IN (:words)")
     suspend fun deleteWords(words: List<String>): Int
