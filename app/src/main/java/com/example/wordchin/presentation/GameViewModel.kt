@@ -12,11 +12,13 @@ import com.example.wordchin.data.db.entity.StageEntity
 import com.example.wordchin.data.db.entity.StageWordEntity
 import com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader
 import com.example.wordchin.data.dictionary.MasterPersianDictionary
+import com.example.wordchin.data.dictionary.SpecialWordManager
 import com.example.wordchin.data.lifecycle.VocabularyLifecycleManager
 import com.example.wordchin.data.repository.EyeCarePreferencesStore
 import com.example.wordchin.data.repository.ImportedWordBankStore
 import com.example.wordchin.data.repository.InMemorySentenceRepository
 import com.example.wordchin.data.repository.RoomStageRepository
+import com.example.wordchin.data.repository.SharedPrefsSpecialWordUsageStore
 import com.example.wordchin.data.repository.StageRepository
 import com.example.wordchin.data.repository.WordBankDeletionStore
 import com.example.wordchin.domain.engine.LetterEngine
@@ -61,7 +63,8 @@ class GameViewModel(
     customStageEngine: StageGenerationEngine? = null,
     customCompletionManager: StageCompletionManager? = null,
     val rewardPolicy: StageRewardPolicy = StandardStageRewardPolicy(),
-    val validationDictionary: PersianDictionaryRepository = MasterPersianDictionary(emptyList())
+    val validationDictionary: PersianDictionaryRepository = MasterPersianDictionary(emptyList()),
+    customSpecialWordManager: SpecialWordManager? = null
 ) : ViewModel() {
 
     // Reuse of the same letter inside a single word is explicitly enabled for Wordchin gameplay.
@@ -76,6 +79,7 @@ class GameViewModel(
     )
     private val stageGenerationEngine: StageGenerationEngine
     private val stageCompletionManager: StageCompletionManager
+    val specialWordManager: SpecialWordManager
     val sentenceRepository: SentenceRepository = InMemorySentenceRepository(masterDictionary)
 
     private val eyeCareStore = EyeCarePreferencesStore(application)
@@ -140,13 +144,24 @@ class GameViewModel(
             InMemoryStageRepositoryFallback()
         }
 
+        val specialUsageStore = SharedPrefsSpecialWordUsageStore(application)
+        specialWordManager = customSpecialWordManager ?: if (application != null) {
+            SpecialWordManager(
+                context = application,
+                usageStore = specialUsageStore
+            )
+        } else {
+            SpecialWordManager(usageStore = specialUsageStore)
+        }
+
         stageGenerationEngine = customStageEngine ?: StageGenerationEngine(
             masterDictionary = masterDictionary,
             discoveryEngine = wordDiscoveryEngine,
             lifecycleManager = lifecycleManager,
             stageRepository = stageRepository,
             letterGenerator = letterGenerator,
-            allowLetterReuse = true
+            allowLetterReuse = true,
+            specialWordManager = specialWordManager
         )
 
         stageCompletionManager = customCompletionManager ?: StageCompletionManager(
@@ -182,6 +197,12 @@ class GameViewModel(
                 }
                 if (primaryDeleted.isNotEmpty()) {
                     lifecycleManager.deleteWords(primaryDeleted)
+                }
+                // Preload curated special_words_clean.json once (offline-first, UTF-8, cached in memory)
+                specialWordManager.ensureLoaded()
+                val curatedSpecialWords = specialWordManager.getAllWords()
+                if (curatedSpecialWords.isNotEmpty()) {
+                    masterDictionary.addAll(curatedSpecialWords)
                 }
                 lifecycleManager.registerVocabulary(masterDictionary.getAllWords())
                 lifecycleManager.recycleConsumedWordsIfNeeded(masterDictionary.getAllWords())
@@ -1006,12 +1027,69 @@ class GameViewModel(
             return
         }
 
-        // Choose which unfound special word to reveal a hint letter for
+        // Choose which unfound special word to hint for
         val revealPrimary = !state.specialWordFound && state.specialWordText.isNotEmpty()
         val targetWord = if (revealPrimary) state.specialWordText else state.secondSpecialWordText
-        val currentRevealed = if (revealPrimary) state.revealedSpecialIndices else state.revealedSecondSpecialIndices
         if (targetWord.isEmpty()) return
 
+        // Prefer sequential 5-clue hints from special_words_clean.json when available
+        val activeClues = if (revealPrimary) state.specialWordClues else state.secondSpecialWordClues
+        val alreadyRevealedClues = if (revealPrimary) state.revealedClues else state.revealedSecondClues
+        if (activeClues.isNotEmpty() && alreadyRevealedClues.size < activeClues.size) {
+            val clueIndex = alreadyRevealedClues.size
+            val nextClue = activeClues[clueIndex]
+            val updatedRevealed = alreadyRevealedClues + nextClue
+            val usedNow = state.hintsUsedInStage + 1
+            val remainingNow = (state.maxHintsPerStage - usedNow).coerceAtLeast(0)
+            val clueNumberFa = PersianDigits.format(clueIndex + 1)
+            val clueTotalFa = PersianDigits.format(activeClues.size)
+            val remainingFa = PersianDigits.format(remainingNow)
+            val extraNote = if (remainingNow == 0 && !state.redHintSwapUsedInStage) {
+                " (با لمس دوباره دکمه قرمز می‌توانید یک‌بار کلمه ویژه را عوض کنید)"
+            } else {
+                ""
+            }
+            _uiState.update {
+                it.copy(
+                    revealedClues = if (revealPrimary) updatedRevealed else it.revealedClues,
+                    revealedSecondClues = if (!revealPrimary) updatedRevealed else it.revealedSecondClues,
+                    hintsUsedInStage = usedNow,
+                    hintCostCoins = 0L,
+                    feedback = FeedbackBanner.Info(
+                        "سرنخ $clueNumberFa از $clueTotalFa: «$nextClue» ($remainingFa سرنخ باقی‌مانده)$extraNote"
+                    )
+                )
+            }
+            return
+        }
+
+        // If primary clues are exhausted and a second special word still has unrevealed clues (stages 51+)
+        if (revealPrimary && state.hasSecondSpecialWord && !state.secondSpecialWordFound &&
+            state.revealedSecondClues.size < state.secondSpecialWordClues.size
+        ) {
+            val clueIndex = state.revealedSecondClues.size
+            val nextClue = state.secondSpecialWordClues[clueIndex]
+            val updatedRevealed = state.revealedSecondClues + nextClue
+            val usedNow = state.hintsUsedInStage + 1
+            val remainingNow = (state.maxHintsPerStage - usedNow).coerceAtLeast(0)
+            val clueNumberFa = PersianDigits.format(clueIndex + 1)
+            val clueTotalFa = PersianDigits.format(state.secondSpecialWordClues.size)
+            val remainingFa = PersianDigits.format(remainingNow)
+            _uiState.update {
+                it.copy(
+                    revealedSecondClues = updatedRevealed,
+                    hintsUsedInStage = usedNow,
+                    hintCostCoins = 0L,
+                    feedback = FeedbackBanner.Info(
+                        "سرنخ کلمه دوم ($clueNumberFa از $clueTotalFa): «$nextClue» ($remainingFa سرنخ باقی‌مانده)"
+                    )
+                )
+            }
+            return
+        }
+
+        // Fallback: letter-reveal hint for words without JSON clues
+        val currentRevealed = if (revealPrimary) state.revealedSpecialIndices else state.revealedSecondSpecialIndices
         val unrevealed = targetWord.indices.filterNot {
             currentRevealed.contains(it) || targetWord[it] == '\u200C' || targetWord[it].isWhitespace()
         }
@@ -1030,7 +1108,7 @@ class GameViewModel(
             }
             if (secUnrevealed.isEmpty()) {
                 _uiState.update {
-                    it.copy(feedback = FeedbackBanner.Info("دیگر حرف پنهانی برای راهنما باقی نمانده است."))
+                    it.copy(feedback = FeedbackBanner.Info("دیگر راهنمایی برای این مرحله باقی نمانده است."))
                 }
                 return
             }
@@ -1039,7 +1117,7 @@ class GameViewModel(
             finalIndex = secUnrevealed.first()
         } else {
             _uiState.update {
-                it.copy(feedback = FeedbackBanner.Info("دیگر حرف پنهانی برای راهنما باقی نمانده است."))
+                it.copy(feedback = FeedbackBanner.Info("دیگر راهنمایی برای این مرحله باقی نمانده است."))
             }
             return
         }
@@ -1294,6 +1372,7 @@ class GameViewModel(
             withContext(Dispatchers.IO) {
                 stageRepository.resetAllStages()
                 lifecycleManager.resetAllWordsToAvailable()
+                specialWordManager.resetUsedWords()
             }
             refreshStats()
             loadOrGenerateStage(1L)
@@ -1390,7 +1469,28 @@ class GameViewModel(
         val primarySpecialFound = primarySpecialRow?.isDiscovered == true
         val secondarySpecialFound = secondarySpecialRow?.isDiscovered == true
         val bonusDiscovered = stageWords.any { it.wordRole == WordRole.BONUS && it.isDiscovered }
-        val maxHints = StageGenerationEngine.maxHintsForStage(stage.stageNumber)
+        val primaryClues = withContext(Dispatchers.IO) {
+            specialWordManager.getClues(primarySpecialText)
+        }
+        val secondaryClues = if (secondarySpecialText.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                specialWordManager.getClues(secondarySpecialText)
+            }
+        } else {
+            emptyList()
+        }
+        if (primarySpecialText.isNotEmpty()) {
+            specialWordManager.markWordUsed(primarySpecialText)
+        }
+        if (secondarySpecialText.isNotEmpty()) {
+            specialWordManager.markWordUsed(secondarySpecialText)
+        }
+        val totalCluesCount = primaryClues.size + secondaryClues.size
+        val maxHints = if (totalCluesCount > 0) {
+            totalCluesCount
+        } else {
+            StageGenerationEngine.maxHintsForStage(stage.stageNumber)
+        }
 
         _uiState.update {
             it.copy(
@@ -1401,6 +1501,10 @@ class GameViewModel(
                 hintCostCoins = calculateHintCost(stage.stageNumber),
                 hintsUsedInStage = 0,
                 maxHintsPerStage = maxHints,
+                specialWordClues = primaryClues,
+                secondSpecialWordClues = secondaryClues,
+                revealedClues = emptyList(),
+                revealedSecondClues = emptyList(),
                 redHintSwapUsedInStage = redHintSwapStageNumber == stage.stageNumber,
                 specialWordFound = primarySpecialFound,
                 specialWordLength = primarySpecialText.length,
@@ -1479,6 +1583,18 @@ class GameViewModel(
                     letterEngine.setPool(result.letters)
 
                     val cumulativeScore = getAvailableCoins()
+                    val primaryClues = withContext(Dispatchers.IO) {
+                        specialWordManager.getClues(result.specialWord)
+                    }
+                    val secondaryClues = if (result.secondSpecialWord.isNotEmpty()) {
+                        withContext(Dispatchers.IO) {
+                            specialWordManager.getClues(result.secondSpecialWord)
+                        }
+                    } else {
+                        emptyList()
+                    }
+                    val totalCluesCount = primaryClues.size + secondaryClues.size
+                    val resolvedMaxHints = if (totalCluesCount > 0) totalCluesCount else maxHints
 
                     _uiState.update {
                         it.copy(
@@ -1488,7 +1604,11 @@ class GameViewModel(
                             skipWordCostCoins = calculateSkipWordCost(result.stageNumber),
                             hintCostCoins = calculateHintCost(result.stageNumber),
                             hintsUsedInStage = 0,
-                            maxHintsPerStage = maxHints,
+                            maxHintsPerStage = resolvedMaxHints,
+                            specialWordClues = primaryClues,
+                            secondSpecialWordClues = secondaryClues,
+                            revealedClues = emptyList(),
+                            revealedSecondClues = emptyList(),
                             redHintSwapUsedInStage = markRedHintSwapUsed || redHintSwapStageNumber == result.stageNumber,
                             specialWordFound = false,
                             specialWordLength = result.specialWord.length,

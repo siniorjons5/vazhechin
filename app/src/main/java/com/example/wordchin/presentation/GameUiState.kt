@@ -101,6 +101,10 @@ data class GameUiState(
     val hintCostCoins: Long = 0L,
     val hintsUsedInStage: Int = 0,
     val maxHintsPerStage: Int = MAX_HINTS_PER_STAGE,
+    val specialWordClues: List<String> = emptyList(),
+    val secondSpecialWordClues: List<String> = emptyList(),
+    val revealedClues: List<String> = emptyList(),
+    val revealedSecondClues: List<String> = emptyList(),
 
     // Timer State (used for live elapsed time in Infinite/Duel and countdown in Timed)
     val elapsedSeconds: Int = 0,

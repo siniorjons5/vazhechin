@@ -2,6 +2,7 @@ package com.example.wordchin.domain.engine
 
 import com.example.wordchin.data.db.entity.StageEntity
 import com.example.wordchin.data.db.entity.StageWordEntity
+import com.example.wordchin.data.dictionary.SpecialWordManager
 import com.example.wordchin.data.lifecycle.VocabularyLifecycleManager
 import com.example.wordchin.data.repository.StageRepository
 import com.example.wordchin.domain.model.LetterItem
@@ -35,7 +36,8 @@ class StageGenerationEngine(
     private val random: Random = Random(),
     private val maxAttempts: Int = 50,
     private val allowLetterReuse: Boolean = true,
-    private val minWordLength: Int = 3
+    private val minWordLength: Int = 3,
+    private val specialWordManager: SpecialWordManager? = null
 ) {
 
     /**
@@ -48,6 +50,29 @@ class StageGenerationEngine(
     ): Boolean {
         val targetLength = requiredSpecialWordLength(stageNumber)
         val requiredSpecials = requiredSpecialWordCount(stageNumber)
+
+        // Check curated JSON special word bank first (auto-resets if exhausted)
+        if (specialWordManager != null) {
+            specialWordManager.ensureLoaded()
+            val (jsonEntries, _) = specialWordManager.getCandidatesForLength(
+                length = targetLength,
+                excludedWords = excludedSpecialWords
+            )
+            val validJsonCandidates = jsonEntries
+                .map { it.word }
+                .filter { extractUniqueVisibleChars(it).size <= MAX_WHEEL_SLOTS }
+            if (validJsonCandidates.isNotEmpty()) {
+                if (requiredSpecials <= 1) return true
+                for (i in 0 until validJsonCandidates.size) {
+                    val c1 = extractUniqueVisibleChars(validJsonCandidates[i])
+                    for (j in i + 1 until validJsonCandidates.size) {
+                        val c2 = extractUniqueVisibleChars(validJsonCandidates[j])
+                        if ((c1 + c2).size <= MAX_WHEEL_SLOTS) return true
+                    }
+                }
+            }
+        }
+
         val masterWords = masterDictionary.getAllWords()
         lifecycleManager.recycleConsumedWordsIfNeeded(
             masterWords = masterWords,
@@ -58,7 +83,7 @@ class StageGenerationEngine(
         val uniqueCharCache = HashMap<String, Set<Char>>()
         val candidates = ArrayList<String>()
 
-        for (rawWord in masterDictionary.getAllWords()) {
+        for (rawWord in masterWords) {
             if (rawWord.length < minWordLength) continue
             if (discoveredWords.contains(rawWord) || excludedSpecialWords.contains(rawWord)) continue
             val visibleLength = countVisibleChars(rawWord)
@@ -106,13 +131,26 @@ class StageGenerationEngine(
             minWordLength = minWordLength,
             maxWheelSlots = MAX_WHEEL_SLOTS
         )
+
+        // Load curated special words for targetLength (auto-resets that length bucket if exhausted)
+        val curatedSpecialCandidates: List<String> = if (specialWordManager != null) {
+            specialWordManager.ensureLoaded()
+            val (entries, _) = specialWordManager.getCandidatesForLength(
+                length = targetLength,
+                excludedWords = excludedSpecialWords
+            )
+            entries.map { it.word }.filter { extractUniqueVisibleChars(it).size <= MAX_WHEEL_SLOTS }
+        } else {
+            emptyList()
+        }
+
         val discoveredWords = lifecycleManager.getDiscoveredWords()
         val eligibleWords = ArrayList<String>()
         val exactLengthCandidates = ArrayList<String>()
         val uniqueCharCache = HashMap<String, Set<Char>>()
         val visibleLengthCache = HashMap<String, Int>()
 
-        for (rawWord in masterDictionary.getAllWords()) {
+        for (rawWord in masterWords) {
             if (rawWord.length < minWordLength) continue
             if (discoveredWords.contains(rawWord)) continue
             val visibleLength = countVisibleChars(rawWord)
@@ -127,11 +165,25 @@ class StageGenerationEngine(
             }
         }
 
-        if (eligibleWords.isEmpty()) {
+        // Ensure curated special words are always cached in uniqueCharCache & eligibleWords
+        // even if the length bucket was just reset after full consumption.
+        val curatedSet = curatedSpecialCandidates.toSet()
+        for (word in curatedSpecialCandidates) {
+            if (!uniqueCharCache.containsKey(word)) {
+                uniqueCharCache[word] = extractUniqueVisibleChars(word)
+                visibleLengthCache[word] = countVisibleChars(word)
+            }
+            if (!eligibleWords.contains(word)) {
+                eligibleWords.add(word)
+            }
+        }
+
+        if (eligibleWords.isEmpty() && curatedSpecialCandidates.isEmpty()) {
             return StageGenerationResult.VocabularyExhausted
         }
 
         val specialCandidates: List<String> = when {
+            curatedSpecialCandidates.isNotEmpty() -> curatedSpecialCandidates
             exactLengthCandidates.isNotEmpty() -> exactLengthCandidates
             strictTargetLength -> return StageGenerationResult.Failure(
                 reason = StageGenerationFailure.CANNOT_FIND_SPECIAL_WORD,
@@ -244,12 +296,34 @@ class StageGenerationEngine(
             }
 
             // 4. Find all valid dictionary words constructible from these unique wheel letters (reuse enabled)
-            val allConstructible = discoveryEngine.findConstructibleWords(
+            val effectiveDiscovered = if (curatedSet.isNotEmpty()) {
+                val allowedRecycled = buildSet {
+                    add(candidateSpecialWord)
+                    if (candidateSecondSpecialWord.isNotEmpty()) add(candidateSecondSpecialWord)
+                }
+                discoveredWords - allowedRecycled
+            } else {
+                discoveredWords
+            }
+            val foundConstructible = discoveryEngine.findConstructibleWords(
                 letters = letterItems,
-                discoveredWords = discoveredWords,
+                discoveredWords = effectiveDiscovered,
                 allowReuse = true,
                 minWordLength = minWordLength
             )
+            val allConstructible = if (
+                curatedSet.contains(candidateSpecialWord) && !foundConstructible.contains(candidateSpecialWord)
+            ) {
+                buildList {
+                    add(candidateSpecialWord)
+                    if (candidateSecondSpecialWord.isNotEmpty() && !foundConstructible.contains(candidateSecondSpecialWord)) {
+                        add(candidateSecondSpecialWord)
+                    }
+                    addAll(foundConstructible)
+                }
+            } else {
+                foundConstructible
+            }
 
             if (!allConstructible.contains(candidateSpecialWord)) {
                 continue
@@ -331,6 +405,12 @@ class StageGenerationEngine(
                 val persistedStageId = stageRepository.saveStageWithWords(stageEntity, stageWords)
                 lifecycleManager.registerVocabulary(allConstructible)
                 lifecycleManager.markWordsActive(persistedStageId, allConstructible)
+                if (specialWordManager != null) {
+                    specialWordManager.markWordUsed(candidateSpecialWord)
+                    if (verifiedSecondSpecial.isNotEmpty()) {
+                        specialWordManager.markWordUsed(verifiedSecondSpecial)
+                    }
+                }
 
                 StageGenerationResult.Success(
                     stageId = persistedStageId,

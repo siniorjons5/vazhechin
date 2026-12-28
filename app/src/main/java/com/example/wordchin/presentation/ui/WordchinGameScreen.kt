@@ -387,6 +387,21 @@ fun WordchinGameScreen(
                                         onPreviousStage = { viewModel.onEvent(GameUiEvent.PreviousStageTapped) },
                                         onNextStage = { viewModel.onEvent(GameUiEvent.NextStageTapped) }
                                     )
+
+                                    // 2.5 Sequential RTL Clues revealed from special_words_clean.json
+                                    AnimatedVisibility(
+                                        visible = uiState.revealedClues.isNotEmpty() || uiState.revealedSecondClues.isNotEmpty(),
+                                        enter = fadeIn(animationSpec = tween(260)),
+                                        exit = fadeOut(animationSpec = tween(200))
+                                    ) {
+                                        OrnateCluesStrip(
+                                            primaryClues = uiState.revealedClues,
+                                            primaryTotalClues = uiState.specialWordClues.size,
+                                            secondaryClues = uiState.revealedSecondClues,
+                                            secondaryTotalClues = uiState.secondSpecialWordClues.size,
+                                            isNightMode = isNightMode
+                                        )
+                                    }
                                 }
 
                                 // BOTTOM GROUP: Selected Word Input Bar compactly perched above the 8-slot Wheel
@@ -925,6 +940,100 @@ private fun OrnateHintSpriteButton(
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
+    }
+}
+
+@Composable
+private fun OrnateCluesStrip(
+    primaryClues: List<String>,
+    primaryTotalClues: Int,
+    secondaryClues: List<String>,
+    secondaryTotalClues: Int,
+    isNightMode: Boolean
+) {
+    val bgColor = if (isNightMode) NightRestBannerBg.copy(alpha = 0.94f) else DayRestBannerBg.copy(alpha = 0.95f)
+    val borderColor = if (isNightMode) NightCardBorder else GoldRich.copy(alpha = 0.72f)
+    val labelColor = if (isNightMode) GoldHighlight else LapisDeep
+    val textColor = if (isNightMode) NightTextPrimary else InkDarkBrown
+    val chipBg = if (isNightMode) LapisMid.copy(alpha = 0.55f) else GoldHighlight.copy(alpha = 0.22f)
+
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("clues_strip")
+                .clip(RoundedCornerShape(14.dp))
+                .background(bgColor)
+                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (primaryClues.isNotEmpty()) {
+                ClueRowLine(
+                    title = "سرنخ‌ها (${PersianDigits.format(primaryClues.size)}/${PersianDigits.format(primaryTotalClues.coerceAtLeast(primaryClues.size))}):",
+                    clues = primaryClues,
+                    labelColor = labelColor,
+                    textColor = textColor,
+                    chipBg = chipBg,
+                    borderColor = borderColor
+                )
+            }
+            if (secondaryClues.isNotEmpty()) {
+                ClueRowLine(
+                    title = "سرنخ دوم (${PersianDigits.format(secondaryClues.size)}/${PersianDigits.format(secondaryTotalClues.coerceAtLeast(secondaryClues.size))}):",
+                    clues = secondaryClues,
+                    labelColor = labelColor,
+                    textColor = textColor,
+                    chipBg = chipBg,
+                    borderColor = borderColor
+                )
+            }
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun ClueRowLine(
+    title: String,
+    clues: List<String>,
+    labelColor: Color,
+    textColor: Color,
+    chipBg: Color,
+    borderColor: Color
+) {
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp
+            ),
+            color = labelColor,
+            modifier = Modifier.align(Alignment.CenterVertically)
+        )
+        clues.forEachIndexed { index, clue ->
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(chipBg)
+                    .border(0.8.dp, borderColor.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    text = "${PersianDigits.format(index + 1)}. $clue",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp
+                    ),
+                    color = textColor
+                )
+            }
+        }
     }
 }
 

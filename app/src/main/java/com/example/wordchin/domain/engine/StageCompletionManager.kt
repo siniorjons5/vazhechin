@@ -50,7 +50,9 @@ class StageCompletionManager(
         }
 
         // Check if already discovered globally across past stages
-        if (lifecycleManager.getDiscoveredWords().contains(cleanWord)) {
+        // Special words explicitly assigned to the current stage (including recycled ones after length exhaustion)
+        // must always remain completable.
+        if (stageWord.wordRole != WordRole.SPECIAL && lifecycleManager.getDiscoveredWords().contains(cleanWord)) {
             return WordDiscoveryInStageResult.PreviouslyDiscovered(cleanWord)
         }
 
