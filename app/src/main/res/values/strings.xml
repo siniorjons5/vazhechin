@@ -96,12 +96,15 @@
     <string name="settings_wheel_skin_subtitle">یکی از ۶ طرح چرخ ۸‌خانه‌ای جواهری را انتخاب کنید</string>
     <string name="wheel_skin_selected_format">انتخاب‌شده: %1$s</string>
 
-    <!-- Word Bank Manager -->
+    <!-- Dual Word Bank Manager -->
     <string name="settings_word_bank_section">مدیریت واژگان</string>
-    <string name="settings_word_bank_title">مدیریت بانک کلمات</string>
-    <string name="settings_word_bank_subtitle_format">%1$s واژه فعال در بانک کلمات</string>
-    <string name="manage_word_bank_button">مشاهده و حذف کلمات</string>
-    <string name="word_bank_title">بانک کلمات</string>
+    <string name="settings_word_bank_title">بانک کلمات ویژه و بونوس</string>
+    <string name="settings_word_bank_subtitle_format">منبع انتخاب ویژه و بونوس • %1$s واژه</string>
+    <string name="settings_reference_bank_title">بانک مرجع واژگان فارسی</string>
+    <string name="settings_reference_bank_subtitle_format">معیار معتبر بودن کلمات • %1$s واژه</string>
+    <string name="manage_word_bank_button">مدیریت و حذف کلمات</string>
+    <string name="word_bank_title">بانک ویژه و بونوس</string>
+    <string name="word_bank_reference_title">بانک مرجع فارسی</string>
     <string name="word_bank_selected_count_format">%1$s کلمه انتخاب شده</string>
     <string name="word_bank_search_hint">جستجو در بانک کلمات…</string>
     <string name="word_bank_clear_search">پاک کردن جستجو</string>
@@ -164,23 +167,23 @@
     <string name="special_word_1_title">کلمه ویژه ۱</string>
     <string name="special_word_2_title">کلمه ویژه ۲</string>
 
-    <!-- Add Unknown Word Temporarily Categorized by Per-Length File -->
-    <string name="add_word_dialog_title">افزودن موقت به بانک واژگان</string>
-    <string name="add_word_dialog_message_format">کلمه «%1$s» در بانک واژگان نیست.\nآیا مایلید این کلمه به صورت موقت به دسته %2$s حرفی اضافه شود؟</string>
-    <string name="add_word_dialog_file_format">دسته / فایل متناظر: %1$s (%2$s حرفی)</string>
+    <!-- Add Unknown Word Temporarily to Unified Validation Bank -->
+    <string name="add_word_dialog_title">افزودن موقت به بانک مرجع</string>
+    <string name="add_word_dialog_message_format">کلمه «%1$s» در بانک واژگان نیست.\nآیا مایلید این کلمه به صورت موقت به بانک مرجع فارسی اضافه شود؟</string>
+    <string name="add_word_dialog_file_format">اعتبارسنجی موقت در همین نشست (%1$s حرفی)</string>
     <string name="add_word_confirm_button">تأیید و افزودن موقت</string>
     <string name="add_word_cancel_button">انصراف</string>
-    <string name="word_bank_temporary_title">کلمات موقت این نشست (به تفکیک فایل)</string>
+    <string name="word_bank_temporary_title">کلمات موقت این نشست</string>
     <string name="word_bank_temporary_clear">پاک کردن موقت‌ها</string>
     <string name="word_bank_temporary_copy_desc">کپی کلمات برای انتقال به فایل</string>
-    <string name="word_bank_temporary_copied_format">کلمات موقت %1$s حرفی (%2$s) کپی شدند</string>
+    <string name="word_bank_temporary_copied_format">%1$s کلمه موقت کپی شد</string>
     <string name="word_bank_temporary_cleared_snackbar">کلمات موقت این نشست پاک شدند</string>
 
     <!-- Import .txt File / Text into Word Bank -->
     <string name="word_bank_import_button">ورود .txt</string>
     <string name="word_bank_import_button_desc">ورود کلمات از فایل متنی یا متن</string>
     <string name="word_bank_import_dialog_title">ورود واژگان به بانک</string>
-    <string name="word_bank_import_dialog_subtitle">فایل .txt خود را انتخاب کنید یا کلمات را وارد نمایید؛ فقط کلماتی که در بانک نیستند اضافه می‌شوند.</string>
+    <string name="word_bank_import_dialog_subtitle">فایل .txt خود را انتخاب کنید یا کلمات را وارد نمایید؛ فقط کلماتی که در این بانک نیستند اضافه می‌شوند.</string>
     <string name="word_bank_import_pick_file_button">انتخاب فایل .txt</string>
     <string name="word_bank_import_or_paste">یا کلمات را اینجا بچسبانید:</string>
     <string name="word_bank_import_text_hint">هر کلمه در یک خط (یا با فاصله و ویرگول جدا کنید)…</string>

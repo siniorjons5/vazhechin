@@ -2,6 +2,7 @@ package com.example.wordchin.presentation
 
 import com.example.wordchin.domain.model.FoundWord
 import com.example.wordchin.domain.model.LetterItem
+import com.example.wordchin.domain.model.WordBankType
 import com.example.wordchin.presentation.ui.theme.DarkModePreference
 
 /**
@@ -115,12 +116,15 @@ data class GameUiState(
     val eyeRestTriggerCount: Int = 0,
     val selectedWheelSkinId: Int = 1,
 
-    // Real Stats for Home Utility Dialogs & Word Bank Manager
+    // Real Stats for Home Utility Dialogs & Dual Word Bank Manager
     val completedStagesCount: Long = 0L,
     val discoveredWordsCount: Int = 0,
     val totalDictionarySize: Int = 0,
+    val referenceDictionarySize: Int = 0,
+    val activeWordBankType: WordBankType = WordBankType.PRIMARY,
     val wordBankWords: List<String> = emptyList(),
     val deletedWordsCount: Int = 0,
+    val referenceDeletedWordsCount: Int = 0,
     val isUpdatingWordBank: Boolean = false,
 
     // Paid New-Word Skip & Out-of-Coins Continue/Restart State
@@ -128,10 +132,10 @@ data class GameUiState(
     val showSkipWordConfirmDialog: Boolean = false,
     val showInsufficientCoinsDialog: Boolean = false,
 
-    // User Prompt to Temporarily Add Unknown Word Categorized by Length (3, 4, 5, ...)
+    // User Prompt to Temporarily Add Unknown Word to Unified Validation Bank
     val pendingWordToAdd: String? = null,
     val pendingWordToAddLength: Int = 0,
-    val temporaryWordsByLength: Map<Int, List<String>> = emptyMap(),
+    val temporaryWords: List<String> = emptyList(),
     val wordBankFeedbackMessage: String? = null
 ) {
     // Backwards-compatible aliases for legacy references if any
@@ -193,8 +197,8 @@ sealed interface GameUiEvent {
     data object DismissEyeRestReminder : GameUiEvent
     data class SelectWheelSkin(val skinId: Int) : GameUiEvent
 
-    // Word Bank Manager Events
-    data object OpenWordBank : GameUiEvent
+    // Word Bank Manager Events (supports both Primary 16k and Reference 60k banks)
+    data class OpenWordBank(val bankType: WordBankType = WordBankType.PRIMARY) : GameUiEvent
     data class DeleteWords(val words: Set<String>) : GameUiEvent
     data object RestoreDeletedWords : GameUiEvent
     data object ConfirmAddWordToBank : GameUiEvent

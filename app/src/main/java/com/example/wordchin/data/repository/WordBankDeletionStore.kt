@@ -12,13 +12,16 @@ import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 
 /**
- * Persists user-deleted words from the word bank in private app storage (`filesDir/deleted_words.txt`)
- * so deletions survive app restarts even though `assets/persian_words.txt` is bundled read-only.
+ * Persists user-deleted words from a unified word bank in a single private UTF-8 file
+ * so deletions survive app restarts even though bundled asset text files are read-only.
  */
-class WordBankDeletionStore(context: Context?) {
+class WordBankDeletionStore(
+    context: Context?,
+    private val fileName: String = PRIMARY_FILE_NAME
+) {
 
     private val file: File? = context?.applicationContext?.let {
-        File(it.filesDir, FILE_NAME)
+        File(it.filesDir, fileName)
     }
     private val inMemoryFallback = LinkedHashSet<String>()
 
@@ -105,7 +108,7 @@ class WordBankDeletionStore(context: Context?) {
             return
         }
         try {
-            val tempFile = File(target.parentFile, "$FILE_NAME.tmp")
+            val tempFile = File(target.parentFile, "$fileName.tmp")
             BufferedWriter(
                 OutputStreamWriter(FileOutputStream(tempFile, false), StandardCharsets.UTF_8),
                 16 * 1024
@@ -125,6 +128,7 @@ class WordBankDeletionStore(context: Context?) {
     }
 
     companion object {
-        private const val FILE_NAME = "deleted_words.txt"
+        const val PRIMARY_FILE_NAME = "deleted_words.txt"
+        const val REFERENCE_FILE_NAME = "reference_deleted_words.txt"
     }
 }

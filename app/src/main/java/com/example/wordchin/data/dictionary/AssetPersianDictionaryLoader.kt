@@ -10,101 +10,50 @@ import java.io.InputStreamReader
 import java.nio.charset.StandardCharsets
 
 /**
- * Streams plain-text UTF-8 Persian word banks from separate per-length Android asset files
- * so each length tier stays lightweight, easy to maintain, and fast to load.
- *
- * Asset files in app/src/main/assets/:
- * - persian_words_4.txt (4-letter words)
- * - persian_words_5.txt (5-letter words)
- * - persian_words_6.txt (6-letter words)
- * - persian_words_7.txt (7-letter words)
- * - persian_words_8.txt (8-letter words)
+ * Streams plain-text UTF-8 Persian word banks from two unified single asset files:
+ * - [PRIMARY_ASSET_FILE] (`persian_words.txt`): ~16k curated bank used to pick Special & Bonus words.
+ * - [REFERENCE_ASSET_FILE] (`persian_reference_words.txt`): ~60k validation bank used to verify whether user-found words are valid Persian words.
  *
  * Format:
  * - One word per line (UTF-8).
  * - Blank lines and lines starting with '#' are ignored.
- * - Optional comma/tab/semicolon-separated entries are also supported.
+ * - Optional comma/tab/semicolon/space-separated entries are also supported.
  * - Words are automatically normalized via [PersianNormalizer].
  */
 object AssetPersianDictionaryLoader {
-    const val DEFAULT_ASSET_FILE = "persian_words.txt"
-
-    /** Dedicated per-length word bank files under app/src/main/assets/. */
-    val LENGTH_ASSET_FILES: Map<Int, String> = mapOf(
-        4 to "persian_words_4.txt",
-        5 to "persian_words_5.txt",
-        6 to "persian_words_6.txt",
-        7 to "persian_words_7.txt",
-        8 to "persian_words_8.txt"
-    )
+    const val PRIMARY_ASSET_FILE = "persian_words.txt"
+    const val REFERENCE_ASSET_FILE = "persian_reference_words.txt"
+    const val DEFAULT_ASSET_FILE = PRIMARY_ASSET_FILE
 
     private const val TAG = "WordchinDictLoader"
     private val LINE_DELIMITERS = charArrayOf(',', ';', '\t', ' ', '،', '؛')
 
-    /** Dedicated per-length word bank file name convention (e.g. persian_words_4.txt). */
-    fun fileNameForLength(length: Int): String = "persian_words_${length}.txt"
-
     /**
-     * Streams ONLY the dedicated word bank file for a single word length (e.g. 4..8).
+     * Loads the unified Primary (Special & Bonus) word bank from `assets/persian_words.txt`.
+     * Falls back to [MasterPersianDictionary.MASTER_VOCABULARY] only if the asset is missing or unusable.
      */
-    fun loadByLength(context: Context, length: Int): Set<String> {
-        val fileName = LENGTH_ASSET_FILES[length] ?: return emptySet()
-        return readAssetIfPresent(context, fileName)
+    fun loadPrimaryFromAssets(context: Context): Set<String> {
+        return loadFromAssets(context, PRIMARY_ASSET_FILE)
     }
 
     /**
-     * Loads and merges all separate per-length word bank files (`persian_words_4.txt` .. `persian_words_8.txt`).
-     * Also checks optional `persian_words_3.txt` if present.
-     * Falls back to legacy `persian_words.txt` or [MasterPersianDictionary.MASTER_VOCABULARY] only if split files are missing/empty.
+     * Loads the unified Reference (validation) word bank from `assets/persian_reference_words.txt`.
+     * Returns an empty set if the file is missing or contains only comments/blank lines
+     * (so validation gracefully falls back to the primary bank until the user adds the 60k file).
      */
-    fun loadFromLengthAssets(context: Context): Set<String> {
-        val merged = LinkedHashSet<String>()
-        var filesLoaded = 0
-
-        val optionalThreeLetter = readAssetIfPresent(context, "persian_words_3.txt")
-        if (optionalThreeLetter.isNotEmpty()) {
-            merged.addAll(optionalThreeLetter)
-            filesLoaded++
+    fun loadReferenceFromAssets(context: Context): Set<String> {
+        return readAssetIfPresent(context, REFERENCE_ASSET_FILE).also { loaded ->
+            Log.d(TAG, "Loaded ${loaded.size} words from assets/$REFERENCE_ASSET_FILE")
         }
-
-        for ((length, fileName) in LENGTH_ASSET_FILES) {
-            val words = readAssetIfPresent(context, fileName)
-            if (words.isNotEmpty()) {
-                merged.addAll(words)
-                filesLoaded++
-                Log.d(TAG, "Loaded ${words.size} words from assets/$fileName (len=$length)")
-            }
-        }
-
-        val playableCount = merged.count { word -> countVisibleChars(word) >= MIN_PLAYABLE_WORD_LENGTH }
-        if (playableCount >= MIN_PLAYABLE_WORDS_COUNT) {
-            Log.d(TAG, "Loaded ${merged.size} total unique words from $filesLoaded split length file(s)")
-            return merged
-        }
-
-        // Legacy single-file fallback if split assets were removed
-        val legacyWords = readAssetIfPresent(context, DEFAULT_ASSET_FILE)
-        if (legacyWords.isNotEmpty()) {
-            merged.addAll(legacyWords)
-            Log.w(TAG, "Split length files empty/missing; loaded ${legacyWords.size} words from legacy assets/$DEFAULT_ASSET_FILE")
-            return merged
-        }
-
-        Log.w(TAG, "All asset word banks empty/missing; using built-in fallback vocabulary")
-        return MasterPersianDictionary.MASTER_VOCABULARY.toCollection(LinkedHashSet())
     }
 
     /**
-     * Loads and normalizes unique words (length >= 2) from split length banks by default,
-     * or from a specific [assetFileName] if explicitly supplied.
+     * Loads and normalizes unique words (length >= 2) from a single unified asset file.
      */
     fun loadFromAssets(
         context: Context,
         assetFileName: String = DEFAULT_ASSET_FILE
     ): Set<String> {
-        if (assetFileName == DEFAULT_ASSET_FILE) {
-            return loadFromLengthAssets(context)
-        }
         return try {
             context.assets.open(assetFileName).use { inputStream ->
                 val loaded = readWords(inputStream)

@@ -317,6 +317,7 @@ class StageGenerationEngine(
 
             return try {
                 val persistedStageId = stageRepository.saveStageWithWords(stageEntity, stageWords)
+                lifecycleManager.registerVocabulary(allConstructible)
                 lifecycleManager.markWordsActive(persistedStageId, allConstructible)
 
                 StageGenerationResult.Success(

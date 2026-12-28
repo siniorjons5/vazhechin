@@ -155,7 +155,7 @@ fun WordchinApp(
                     warmFilterEnabled = uiState.warmFilterEnabled,
                     onStartMode = { mode -> viewModel.onEvent(GameUiEvent.StartMode(mode)) },
                     onOpenSettings = { viewModel.onEvent(GameUiEvent.OpenSettings) },
-                    onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank) },
+                    onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(com.example.wordchin.domain.model.WordBankType.PRIMARY)) },
                     onRefreshStats = { viewModel.onEvent(GameUiEvent.RefreshStats) },
                     modifier = modifier
                 )
@@ -167,6 +167,7 @@ fun WordchinApp(
                     warmFilterEnabled = uiState.warmFilterEnabled,
                     selectedWheelSkinId = uiState.selectedWheelSkinId,
                     totalWordCount = uiState.totalDictionarySize,
+                    referenceWordCount = uiState.referenceDictionarySize,
                     soundEnabled = uiState.soundEnabled,
                     masterVolume = uiState.masterVolume,
                     musicEnabled = uiState.musicEnabled,
@@ -178,17 +179,22 @@ fun WordchinApp(
                     onWarmFilterChange = { viewModel.onEvent(GameUiEvent.SetWarmFilterEnabled(it)) },
                     onWheelSkinChange = { viewModel.onEvent(GameUiEvent.SelectWheelSkin(it)) },
                     onOpenSoundSettings = { viewModel.onEvent(GameUiEvent.OpenSoundSettings) },
-                    onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank) },
+                    onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(com.example.wordchin.domain.model.WordBankType.PRIMARY)) },
+                    onOpenReferenceWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(com.example.wordchin.domain.model.WordBankType.REFERENCE)) },
                     onBack = { viewModel.onEvent(GameUiEvent.NavigateBack) },
                     modifier = modifier
                 )
             }
             AppScreen.WORD_BANK -> {
+                val isReference = uiState.activeWordBankType == com.example.wordchin.domain.model.WordBankType.REFERENCE
                 WordBankScreen(
                     words = uiState.wordBankWords,
-                    deletedWordsCount = uiState.deletedWordsCount,
+                    deletedWordsCount = if (isReference) uiState.referenceDeletedWordsCount else uiState.deletedWordsCount,
                     isLoading = uiState.isUpdatingWordBank,
-                    temporaryWordsByLength = uiState.temporaryWordsByLength,
+                    bankTitle = stringResource(
+                        if (isReference) R.string.word_bank_reference_title else R.string.word_bank_title
+                    ),
+                    temporaryWords = if (isReference) uiState.temporaryWords else emptyList(),
                     feedbackMessage = uiState.wordBankFeedbackMessage,
                     onDismissFeedback = { viewModel.onEvent(GameUiEvent.DismissWordBankMessage) },
                     onImportFromUri = { uri -> viewModel.onEvent(GameUiEvent.ImportWordsFromUri(uri)) },
@@ -480,7 +486,7 @@ fun WordchinGameScreen(
         AddWordConfirmDialog(
             word = candidateWord,
             wordLength = wordLen,
-            targetFileName = com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader.fileNameForLength(wordLen),
+            targetFileName = com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader.REFERENCE_ASSET_FILE,
             onConfirm = { viewModel.onEvent(GameUiEvent.ConfirmAddWordToBank) },
             onDismiss = { viewModel.onEvent(GameUiEvent.DismissAddWordToBank) }
         )
@@ -1182,7 +1188,6 @@ private fun AddWordConfirmDialog(
                         Text(
                             text = stringResource(
                                 R.string.add_word_dialog_file_format,
-                                targetFileName,
                                 persianLen
                             ),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),

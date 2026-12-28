@@ -117,7 +117,8 @@ fun WordBankScreen(
     onRestoreAll: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    temporaryWordsByLength: Map<Int, List<String>> = emptyMap(),
+    bankTitle: String? = null,
+    temporaryWords: List<String> = emptyList(),
     onClearTemporaryWords: () -> Unit = {},
     feedbackMessage: String? = null,
     onDismissFeedback: () -> Unit = {},
@@ -298,7 +299,7 @@ fun WordBankScreen(
                                         PersianDigits.format(selectedWords.size)
                                     )
                                 } else {
-                                    stringResource(R.string.word_bank_title)
+                                    bankTitle ?: stringResource(R.string.word_bank_title)
                                 },
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold
@@ -562,16 +563,15 @@ fun WordBankScreen(
                                 ),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (temporaryWordsByLength.isNotEmpty()) {
+                                if (temporaryWords.isNotEmpty()) {
                                     item(key = "temporary_words_summary") {
                                         TemporaryWordsSummaryCard(
-                                            temporaryWordsByLength = temporaryWordsByLength,
-                                            onCopyLengthGroup = { len, groupWords ->
-                                                val fileName = com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader.fileNameForLength(len)
-                                                clipboardManager.setText(AnnotatedString(groupWords.joinToString("\n")))
+                                            temporaryWords = temporaryWords,
+                                            onCopyAll = {
+                                                clipboardManager.setText(AnnotatedString(temporaryWords.joinToString("\n")))
                                                 scope.launch {
                                                     snackbarHostState.showSnackbar(
-                                                        tempCopiedTemplate.format(PersianDigits.format(len), fileName)
+                                                        tempCopiedTemplate.format(PersianDigits.format(temporaryWords.size))
                                                     )
                                                 }
                                             },
@@ -956,8 +956,8 @@ private fun countVisibleChars(text: String): Int {
 
 @Composable
 private fun TemporaryWordsSummaryCard(
-    temporaryWordsByLength: Map<Int, List<String>>,
-    onCopyLengthGroup: (Int, List<String>) -> Unit,
+    temporaryWords: List<String>,
+    onCopyAll: () -> Unit,
     onClearAll: () -> Unit
 ) {
     Surface(
@@ -984,6 +984,19 @@ private fun TemporaryWordsSummaryCard(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = onCopyAll,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("copy_temp_words_all")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.word_bank_temporary_copy_desc),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
                 TextButton(
                     onClick = onClearAll,
                     modifier = Modifier
@@ -998,48 +1011,11 @@ private fun TemporaryWordsSummaryCard(
                 }
             }
 
-            temporaryWordsByLength.entries.sortedBy { it.key }.forEach { (len, groupWords) ->
-                val fileName = com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader.fileNameForLength(len)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
-                        .border(1.dp, GoldRich.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            text = "${PersianDigits.format(len)} حرفی • $fileName",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = groupWords.joinToString("، "),
-                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    IconButton(
-                        onClick = { onCopyLengthGroup(len, groupWords) },
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("copy_temp_words_$len")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = stringResource(R.string.word_bank_temporary_copy_desc),
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
+            Text(
+                text = temporaryWords.joinToString("، "),
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onSurface
+            )
         }
     }
 }

@@ -28,6 +28,7 @@ import com.example.wordchin.domain.engine.WordDiscoveryInStageResult
 import com.example.wordchin.domain.model.FoundWord
 import com.example.wordchin.domain.model.LetterItem
 import com.example.wordchin.domain.model.StageGenerationResult
+import com.example.wordchin.domain.model.WordBankType
 import com.example.wordchin.domain.model.WordRole
 import com.example.wordchin.domain.repository.PersianDictionaryRepository
 import com.example.wordchin.domain.repository.SentenceRepository
@@ -56,7 +57,8 @@ class GameViewModel(
     customStageRepository: StageRepository? = null,
     customStageEngine: StageGenerationEngine? = null,
     customCompletionManager: StageCompletionManager? = null,
-    val rewardPolicy: StageRewardPolicy = StandardStageRewardPolicy()
+    val rewardPolicy: StageRewardPolicy = StandardStageRewardPolicy(),
+    val validationDictionary: PersianDictionaryRepository = MasterPersianDictionary(emptyList())
 ) : ViewModel() {
 
     // Reuse of the same letter inside a single word is explicitly enabled for Wordchin gameplay.
@@ -65,15 +67,20 @@ class GameViewModel(
     private val lifecycleManager: VocabularyLifecycleManager
     private val stageRepository: StageRepository
     private val letterGenerator = LetterGenerator()
-    private val wordDiscoveryEngine = WordDiscoveryEngine(masterDictionary)
+    private val wordDiscoveryEngine = WordDiscoveryEngine(
+        dictionary = masterDictionary,
+        secondaryDictionary = validationDictionary
+    )
     private val stageGenerationEngine: StageGenerationEngine
     private val stageCompletionManager: StageCompletionManager
     val sentenceRepository: SentenceRepository = InMemorySentenceRepository(masterDictionary)
 
     private val eyeCareStore = EyeCarePreferencesStore(application)
-    private val deletionStore = WordBankDeletionStore(application)
-    private val importedWordBankStore = ImportedWordBankStore(application)
-    private val sessionTemporaryWords = LinkedHashMap<Int, LinkedHashSet<String>>()
+    private val primaryDeletionStore = WordBankDeletionStore(application, WordBankDeletionStore.PRIMARY_FILE_NAME)
+    private val primaryImportedStore = ImportedWordBankStore(application, ImportedWordBankStore.PRIMARY_FILE_NAME)
+    private val referenceDeletionStore = WordBankDeletionStore(application, WordBankDeletionStore.REFERENCE_FILE_NAME)
+    private val referenceImportedStore = ImportedWordBankStore(application, ImportedWordBankStore.REFERENCE_FILE_NAME)
+    private val sessionTemporaryWords = LinkedHashSet<String>()
     private val appContext = application
     private val initialEyeCare = eyeCareStore.load()
 
@@ -135,36 +142,68 @@ class GameViewModel(
         )
 
         viewModelScope.launch {
-            val deletedCount = withContext(Dispatchers.IO) {
-                val deletedWords = deletionStore.loadDeletedWords()
-                val importedWords = importedWordBankStore.loadAllImportedWords()
+            val (primaryDeletedCount, refDeletedCount, refSize) = withContext(Dispatchers.IO) {
+                // 1. Load Primary (16k Special/Bonus) bank
+                val primaryDeleted = primaryDeletionStore.loadDeletedWords()
+                val primaryImported = primaryImportedStore.loadAllImportedWords()
                 if (application != null && masterDictionary is MasterPersianDictionary) {
-                    val assetWords = AssetPersianDictionaryLoader.loadFromAssets(application)
-                    val combinedWords = LinkedHashSet<String>(assetWords.size + importedWords.size).apply {
+                    val assetWords = AssetPersianDictionaryLoader.loadPrimaryFromAssets(application)
+                    val combinedWords = LinkedHashSet<String>(assetWords.size + primaryImported.size).apply {
                         addAll(assetWords)
-                        addAll(importedWords)
+                        addAll(primaryImported)
                     }
-                    val filteredWords = if (deletedWords.isEmpty()) {
+                    val filteredWords = if (primaryDeleted.isEmpty()) {
                         combinedWords
                     } else {
-                        combinedWords.filterNotTo(LinkedHashSet()) { deletedWords.contains(it) }
+                        combinedWords.filterNotTo(LinkedHashSet()) { primaryDeleted.contains(it) }
                     }
                     masterDictionary.replaceAll(filteredWords)
                 } else {
-                    if (importedWords.isNotEmpty()) {
-                        masterDictionary.addAll(importedWords)
+                    if (primaryImported.isNotEmpty()) {
+                        masterDictionary.addAll(primaryImported)
                     }
-                    if (deletedWords.isNotEmpty()) {
-                        masterDictionary.removeWords(deletedWords)
+                    if (primaryDeleted.isNotEmpty()) {
+                        masterDictionary.removeWords(primaryDeleted)
                     }
                 }
-                if (deletedWords.isNotEmpty()) {
-                    lifecycleManager.deleteWords(deletedWords)
+                if (primaryDeleted.isNotEmpty()) {
+                    lifecycleManager.deleteWords(primaryDeleted)
                 }
                 lifecycleManager.registerVocabulary(masterDictionary.getAllWords())
-                deletedWords.size
+
+                // 2. Load Reference (60k validation) bank
+                val refDeleted = referenceDeletionStore.loadDeletedWords()
+                val refImported = referenceImportedStore.loadAllImportedWords()
+                if (application != null && validationDictionary is MasterPersianDictionary) {
+                    val refAssetWords = AssetPersianDictionaryLoader.loadReferenceFromAssets(application)
+                    val combinedRef = LinkedHashSet<String>(refAssetWords.size + refImported.size).apply {
+                        addAll(refAssetWords)
+                        addAll(refImported)
+                    }
+                    val filteredRef = if (refDeleted.isEmpty()) {
+                        combinedRef
+                    } else {
+                        combinedRef.filterNotTo(LinkedHashSet()) { refDeleted.contains(it) }
+                    }
+                    validationDictionary.replaceAll(filteredRef)
+                } else {
+                    if (refImported.isNotEmpty()) {
+                        validationDictionary.addAll(refImported)
+                    }
+                    if (refDeleted.isNotEmpty()) {
+                        validationDictionary.removeWords(refDeleted)
+                    }
+                }
+
+                Triple(primaryDeleted.size, refDeleted.size, validationDictionary.size())
             }
-            _uiState.update { it.copy(deletedWordsCount = deletedCount) }
+            _uiState.update {
+                it.copy(
+                    deletedWordsCount = primaryDeletedCount,
+                    referenceDeletedWordsCount = refDeletedCount,
+                    referenceDictionarySize = refSize
+                )
+            }
             resumeOrGenerateStage()
             refreshStats()
             val s = _uiState.value
@@ -400,10 +439,13 @@ class GameViewModel(
                     it.copy(
                         previousScreen = if (it.currentScreen == AppScreen.WORD_BANK) it.previousScreen else it.currentScreen,
                         currentScreen = AppScreen.WORD_BANK,
-                        isUpdatingWordBank = true
+                        activeWordBankType = event.bankType,
+                        wordBankWords = emptyList(),
+                        isUpdatingWordBank = true,
+                        wordBankFeedbackMessage = null
                     )
                 }
-                refreshWordBankList()
+                refreshWordBankList(event.bankType)
             }
             is GameUiEvent.RequestSkipWord -> {
                 handleRequestSkipWord()
@@ -469,59 +511,109 @@ class GameViewModel(
         }
     }
 
-    private fun refreshWordBankList() {
+    private fun dictionaryFor(bankType: WordBankType): PersianDictionaryRepository =
+        when (bankType) {
+            WordBankType.PRIMARY -> masterDictionary
+            WordBankType.REFERENCE -> validationDictionary
+        }
+
+    private fun deletionStoreFor(bankType: WordBankType): WordBankDeletionStore =
+        when (bankType) {
+            WordBankType.PRIMARY -> primaryDeletionStore
+            WordBankType.REFERENCE -> referenceDeletionStore
+        }
+
+    private fun importedStoreFor(bankType: WordBankType): ImportedWordBankStore =
+        when (bankType) {
+            WordBankType.PRIMARY -> primaryImportedStore
+            WordBankType.REFERENCE -> referenceImportedStore
+        }
+
+    private fun refreshWordBankList(bankType: WordBankType = _uiState.value.activeWordBankType) {
         viewModelScope.launch {
             val (sortedWords, deletedCount) = withContext(Dispatchers.Default) {
-                val words = masterDictionary.getAllWords().sorted()
-                val deleted = deletionStore.loadDeletedWords().size
+                val words = dictionaryFor(bankType).getAllWords().sorted()
+                val deleted = deletionStoreFor(bankType).loadDeletedWords().size
                 words to deleted
             }
-            _uiState.update {
-                it.copy(
-                    wordBankWords = sortedWords,
-                    deletedWordsCount = deletedCount,
-                    totalDictionarySize = sortedWords.size,
-                    isUpdatingWordBank = false
-                )
+            _uiState.update { state ->
+                if (state.activeWordBankType != bankType) return@update state
+                when (bankType) {
+                    WordBankType.PRIMARY -> state.copy(
+                        wordBankWords = sortedWords,
+                        deletedWordsCount = deletedCount,
+                        totalDictionarySize = sortedWords.size,
+                        isUpdatingWordBank = false
+                    )
+                    WordBankType.REFERENCE -> state.copy(
+                        wordBankWords = sortedWords,
+                        referenceDeletedWordsCount = deletedCount,
+                        referenceDictionarySize = sortedWords.size,
+                        isUpdatingWordBank = false
+                    )
+                }
             }
         }
     }
 
     private fun deleteWordsFromBank(wordsToDelete: Set<String>) {
         if (wordsToDelete.isEmpty()) return
+        val bankType = _uiState.value.activeWordBankType
         _uiState.update { it.copy(isUpdatingWordBank = true) }
         viewModelScope.launch {
             val (sortedWords, deletedCount, tempSnapshot) = withContext(Dispatchers.IO) {
-                deletionStore.addDeletedWords(wordsToDelete)
-                importedWordBankStore.removeWords(wordsToDelete)
+                val targetDict = dictionaryFor(bankType)
+                val targetDeletion = deletionStoreFor(bankType)
+                val targetImported = importedStoreFor(bankType)
+                targetDeletion.addDeletedWords(wordsToDelete)
+                targetImported.removeWords(wordsToDelete)
                 removeWordsFromTemporarySession(wordsToDelete)
-                masterDictionary.removeWords(wordsToDelete)
-                lifecycleManager.deleteWords(wordsToDelete)
-                val updatedWords = masterDictionary.getAllWords().sorted()
-                Triple(updatedWords, deletionStore.loadDeletedWords().size, snapshotTemporaryWordsByLength())
+                targetDict.removeWords(wordsToDelete)
+                if (bankType == WordBankType.PRIMARY) {
+                    lifecycleManager.deleteWords(wordsToDelete)
+                }
+                val updatedWords = targetDict.getAllWords().sorted()
+                Triple(updatedWords, targetDeletion.loadDeletedWords().size, snapshotTemporaryWords())
             }
-            _uiState.update {
-                it.copy(
-                    wordBankWords = sortedWords,
-                    deletedWordsCount = deletedCount,
-                    totalDictionarySize = sortedWords.size,
-                    temporaryWordsByLength = tempSnapshot,
-                    isUpdatingWordBank = false
-                )
+            _uiState.update { state ->
+                when (bankType) {
+                    WordBankType.PRIMARY -> state.copy(
+                        wordBankWords = sortedWords,
+                        deletedWordsCount = deletedCount,
+                        totalDictionarySize = sortedWords.size,
+                        temporaryWords = tempSnapshot,
+                        isUpdatingWordBank = false
+                    )
+                    WordBankType.REFERENCE -> state.copy(
+                        wordBankWords = sortedWords,
+                        referenceDeletedWordsCount = deletedCount,
+                        referenceDictionarySize = sortedWords.size,
+                        temporaryWords = tempSnapshot,
+                        isUpdatingWordBank = false
+                    )
+                }
             }
             refreshStats()
         }
     }
 
     private fun restoreAllDeletedWords() {
+        val bankType = _uiState.value.activeWordBankType
         _uiState.update { it.copy(isUpdatingWordBank = true) }
         viewModelScope.launch {
             val restoredWords = withContext(Dispatchers.IO) {
-                deletionStore.restoreAll()
-                val tempWords = currentTemporaryWordsSet()
-                val importedWords = importedWordBankStore.loadAllImportedWords()
-                if (appContext != null && masterDictionary is MasterPersianDictionary) {
-                    val assetWords = AssetPersianDictionaryLoader.loadFromAssets(appContext)
+                val targetDict = dictionaryFor(bankType)
+                val targetDeletion = deletionStoreFor(bankType)
+                val targetImported = importedStoreFor(bankType)
+                targetDeletion.restoreAll()
+                val importedWords = targetImported.loadAllImportedWords()
+                val tempWords = if (bankType == WordBankType.REFERENCE) currentTemporaryWordsSet() else emptySet()
+
+                if (appContext != null && targetDict is MasterPersianDictionary) {
+                    val assetWords = when (bankType) {
+                        WordBankType.PRIMARY -> AssetPersianDictionaryLoader.loadPrimaryFromAssets(appContext)
+                        WordBankType.REFERENCE -> AssetPersianDictionaryLoader.loadReferenceFromAssets(appContext)
+                    }
                     val combined = LinkedHashSet<String>(
                         assetWords.size + importedWords.size + tempWords.size
                     ).apply {
@@ -529,27 +621,42 @@ class GameViewModel(
                         addAll(importedWords)
                         addAll(tempWords)
                     }
-                    masterDictionary.replaceAll(combined)
-                } else if (masterDictionary is MasterPersianDictionary) {
+                    targetDict.replaceAll(combined)
+                } else if (targetDict is MasterPersianDictionary) {
+                    val base = if (bankType == WordBankType.PRIMARY) {
+                        MasterPersianDictionary.MASTER_VOCABULARY
+                    } else {
+                        emptyList()
+                    }
                     val combined = LinkedHashSet<String>(
-                        MasterPersianDictionary.MASTER_VOCABULARY.size + importedWords.size + tempWords.size
+                        base.size + importedWords.size + tempWords.size
                     ).apply {
-                        addAll(MasterPersianDictionary.MASTER_VOCABULARY)
+                        addAll(base)
                         addAll(importedWords)
                         addAll(tempWords)
                     }
-                    masterDictionary.replaceAll(combined)
+                    targetDict.replaceAll(combined)
                 }
-                lifecycleManager.registerVocabulary(masterDictionary.getAllWords())
-                masterDictionary.getAllWords().sorted()
+                if (bankType == WordBankType.PRIMARY) {
+                    lifecycleManager.registerVocabulary(targetDict.getAllWords())
+                }
+                targetDict.getAllWords().sorted()
             }
-            _uiState.update {
-                it.copy(
-                    wordBankWords = restoredWords,
-                    deletedWordsCount = 0,
-                    totalDictionarySize = restoredWords.size,
-                    isUpdatingWordBank = false
-                )
+            _uiState.update { state ->
+                when (bankType) {
+                    WordBankType.PRIMARY -> state.copy(
+                        wordBankWords = restoredWords,
+                        deletedWordsCount = 0,
+                        totalDictionarySize = restoredWords.size,
+                        isUpdatingWordBank = false
+                    )
+                    WordBankType.REFERENCE -> state.copy(
+                        wordBankWords = restoredWords,
+                        referenceDeletedWordsCount = 0,
+                        referenceDictionarySize = restoredWords.size,
+                        isUpdatingWordBank = false
+                    )
+                }
             }
             refreshStats()
         }
@@ -557,6 +664,7 @@ class GameViewModel(
 
     private fun importWordsFromUri(uriString: String) {
         val context = appContext ?: return
+        val bankType = _uiState.value.activeWordBankType
         _uiState.update { it.copy(isUpdatingWordBank = true, wordBankFeedbackMessage = null) }
         viewModelScope.launch {
             val parsedResult = withContext(Dispatchers.IO) {
@@ -576,21 +684,22 @@ class GameViewModel(
                 }
                 return@launch
             }
-            applyImportedWordSet(parsedResult.getOrDefault(emptySet()))
+            applyImportedWordSet(bankType, parsedResult.getOrDefault(emptySet()))
         }
     }
 
     private fun importWordsFromText(rawText: String) {
+        val bankType = _uiState.value.activeWordBankType
         _uiState.update { it.copy(isUpdatingWordBank = true, wordBankFeedbackMessage = null) }
         viewModelScope.launch {
             val parsedWords = withContext(Dispatchers.Default) {
                 AssetPersianDictionaryLoader.parseWords(rawText)
             }
-            applyImportedWordSet(parsedWords)
+            applyImportedWordSet(bankType, parsedWords)
         }
     }
 
-    private suspend fun applyImportedWordSet(parsedWords: Set<String>) {
+    private suspend fun applyImportedWordSet(bankType: WordBankType, parsedWords: Set<String>) {
         if (parsedWords.isEmpty()) {
             _uiState.update {
                 it.copy(
@@ -602,34 +711,49 @@ class GameViewModel(
         }
 
         val (sortedWords, deletedCount, feedbackMsg) = withContext(Dispatchers.IO) {
-            val newWords = parsedWords.filterNot { masterDictionary.contains(it) }
+            val targetDict = dictionaryFor(bankType)
+            val targetDeletion = deletionStoreFor(bankType)
+            val targetImported = importedStoreFor(bankType)
+            val newWords = parsedWords.filterNot { targetDict.contains(it) }
             val existingCount = parsedWords.size - newWords.size
 
             if (newWords.isNotEmpty()) {
-                deletionStore.removeDeletedWords(newWords)
-                importedWordBankStore.addWords(newWords)
-                masterDictionary.addAll(newWords)
-                lifecycleManager.registerVocabulary(newWords)
+                targetDeletion.removeDeletedWords(newWords)
+                targetImported.addWords(newWords)
+                targetDict.addAll(newWords)
+                if (bankType == WordBankType.PRIMARY) {
+                    lifecycleManager.registerVocabulary(newWords)
+                }
             }
 
-            val updatedWords = masterDictionary.getAllWords().sorted()
-            val currentDeleted = deletionStore.loadDeletedWords().size
+            val updatedWords = targetDict.getAllWords().sorted()
+            val currentDeleted = targetDeletion.loadDeletedWords().size
+            val bankLabel = if (bankType == WordBankType.PRIMARY) "بانک اصلی (ویژه و بونوس)" else "بانک مرجع فارسی"
             val message = if (newWords.isEmpty()) {
-                "همه ${PersianDigits.format(parsedWords.size, useGrouping = true)} کلمه از قبل در بانک موجود بودند."
+                "همه ${PersianDigits.format(parsedWords.size, useGrouping = true)} کلمه از قبل در $bankLabel موجود بودند."
             } else {
-                "${PersianDigits.format(newWords.size, useGrouping = true)} کلمه جدید به بانک اضافه شد (${PersianDigits.format(existingCount, useGrouping = true)} کلمه تکراری بود)."
+                "${PersianDigits.format(newWords.size, useGrouping = true)} کلمه جدید به $bankLabel اضافه شد (${PersianDigits.format(existingCount, useGrouping = true)} کلمه تکراری بود)."
             }
             Triple(updatedWords, currentDeleted, message)
         }
 
-        _uiState.update {
-            it.copy(
-                wordBankWords = sortedWords,
-                deletedWordsCount = deletedCount,
-                totalDictionarySize = sortedWords.size,
-                isUpdatingWordBank = false,
-                wordBankFeedbackMessage = feedbackMsg
-            )
+        _uiState.update { state ->
+            when (bankType) {
+                WordBankType.PRIMARY -> state.copy(
+                    wordBankWords = sortedWords,
+                    deletedWordsCount = deletedCount,
+                    totalDictionarySize = sortedWords.size,
+                    isUpdatingWordBank = false,
+                    wordBankFeedbackMessage = feedbackMsg
+                )
+                WordBankType.REFERENCE -> state.copy(
+                    wordBankWords = sortedWords,
+                    referenceDeletedWordsCount = deletedCount,
+                    referenceDictionarySize = sortedWords.size,
+                    isUpdatingWordBank = false,
+                    wordBankFeedbackMessage = feedbackMsg
+                )
+            }
         }
         refreshStats()
     }
@@ -1032,11 +1156,13 @@ class GameViewModel(
             lifecycleManager.getDiscoveredWords().size
         }
         val total = masterDictionary.size()
+        val refTotal = validationDictionary.size()
         _uiState.update {
             it.copy(
                 completedStagesCount = completed,
                 discoveredWordsCount = discovered,
-                totalDictionarySize = total
+                totalDictionarySize = total,
+                referenceDictionarySize = refTotal
             )
         }
     }
@@ -1328,14 +1454,15 @@ class GameViewModel(
 
                 is WordDiscoveryInStageResult.NotInStage -> {
                     val cleanWord = PersianNormalizer.normalize(word)
-                    val (inMasterBank, alreadyGloballyDiscovered, fallbackDiscovery) = withContext(Dispatchers.IO) {
-                        val inBank = masterDictionary.contains(cleanWord)
+                    val (inValidBank, alreadyGloballyDiscovered, fallbackDiscovery) = withContext(Dispatchers.IO) {
+                        val inBank = masterDictionary.contains(cleanWord) || validationDictionary.contains(cleanWord)
                         val discoveredBefore = if (inBank) {
                             lifecycleManager.getDiscoveredWords().contains(cleanWord)
                         } else {
                             false
                         }
                         val recoveredResult = if (inBank && !discoveredBefore && currentStageId > 0L) {
+                            lifecycleManager.registerVocabulary(listOf(cleanWord))
                             stageRepository.addStageWord(
                                 StageWordEntity(
                                     stageId = currentStageId,
@@ -1354,7 +1481,7 @@ class GameViewModel(
                         fallbackDiscovery is WordDiscoveryInStageResult.WordDiscovered -> {
                             applyWordDiscoveredResult(fallbackDiscovery)
                         }
-                        inMasterBank && alreadyGloballyDiscovered -> {
+                        inValidBank && alreadyGloballyDiscovered -> {
                             letterEngine.clearSelection()
                             syncLetterState()
                             _uiState.update {
@@ -1473,11 +1600,10 @@ class GameViewModel(
         }
 
         viewModelScope.launch {
-            val targetFileName = AssetPersianDictionaryLoader.fileNameForLength(wordLength)
-            val (stageResult, newDictSize, tempSnapshot) = withContext(Dispatchers.IO) {
-                addWordToTemporarySession(wordLength, wordToAdd)
-                deletionStore.removeDeletedWords(listOf(wordToAdd))
-                masterDictionary.addWord(wordToAdd)
+            val (stageResult, newRefSize, tempSnapshot) = withContext(Dispatchers.IO) {
+                addWordToTemporarySession(wordToAdd)
+                referenceDeletionStore.removeDeletedWords(listOf(wordToAdd))
+                validationDictionary.addWord(wordToAdd)
                 lifecycleManager.registerVocabulary(listOf(wordToAdd))
 
                 val discovery = if (currentStageId > 0L && !_uiState.value.isTimeUp) {
@@ -1492,20 +1618,19 @@ class GameViewModel(
                 } else {
                     null
                 }
-                Triple(discovery, masterDictionary.size(), snapshotTemporaryWordsByLength())
+                Triple(discovery, validationDictionary.size(), snapshotTemporaryWords())
             }
 
             _uiState.update {
                 it.copy(
-                    totalDictionarySize = newDictSize,
-                    temporaryWordsByLength = tempSnapshot
+                    referenceDictionarySize = newRefSize,
+                    temporaryWords = tempSnapshot
                 )
             }
 
-            val persianLen = PersianDigits.format(wordLength)
             if (stageResult is WordDiscoveryInStageResult.WordDiscovered) {
                 val banner = FeedbackBanner.Success(
-                    "کلمه «$wordToAdd» موقتاً به دسته $persianLen حرفی ($targetFileName) اضافه و ثبت شد (+${stageResult.rewardAwarded} سکه)",
+                    "کلمه «$wordToAdd» موقتاً به بانک مرجع اضافه و ثبت شد (+${stageResult.rewardAwarded} سکه)",
                     stageResult.rewardAwarded
                 )
                 applyWordDiscoveredResult(stageResult, customBanner = banner)
@@ -1513,7 +1638,7 @@ class GameViewModel(
                 _uiState.update {
                     it.copy(
                         feedback = FeedbackBanner.Success(
-                            "کلمه «$wordToAdd» موقتاً به دسته $persianLen حرفی ($targetFileName) اضافه شد.",
+                            "کلمه «$wordToAdd» موقتاً به بانک مرجع اضافه شد.",
                             0L
                         )
                     )
@@ -1526,21 +1651,22 @@ class GameViewModel(
     private fun clearTemporarySessionWords() {
         val toRemove = currentTemporaryWordsSet()
         if (toRemove.isEmpty()) return
+        val bankType = _uiState.value.activeWordBankType
         _uiState.update { it.copy(isUpdatingWordBank = true) }
         viewModelScope.launch {
-            val sortedWords = withContext(Dispatchers.IO) {
+            val (sortedWords, refSize) = withContext(Dispatchers.IO) {
                 synchronized(sessionTemporaryWords) {
                     sessionTemporaryWords.clear()
                 }
-                masterDictionary.removeWords(toRemove)
+                validationDictionary.removeWords(toRemove)
                 lifecycleManager.deleteWords(toRemove)
-                masterDictionary.getAllWords().sorted()
+                dictionaryFor(bankType).getAllWords().sorted() to validationDictionary.size()
             }
             _uiState.update {
                 it.copy(
                     wordBankWords = sortedWords,
-                    totalDictionarySize = sortedWords.size,
-                    temporaryWordsByLength = emptyMap(),
+                    referenceDictionarySize = refSize,
+                    temporaryWords = emptyList(),
                     isUpdatingWordBank = false
                 )
             }
@@ -1548,9 +1674,9 @@ class GameViewModel(
         }
     }
 
-    private fun addWordToTemporarySession(length: Int, cleanWord: String) {
+    private fun addWordToTemporarySession(cleanWord: String) {
         synchronized(sessionTemporaryWords) {
-            sessionTemporaryWords.getOrPut(length) { LinkedHashSet() }.add(cleanWord)
+            sessionTemporaryWords.add(cleanWord)
         }
     }
 
@@ -1558,33 +1684,19 @@ class GameViewModel(
         if (words.isEmpty()) return
         val normalized = words.map { PersianNormalizer.normalize(it) }.toSet()
         synchronized(sessionTemporaryWords) {
-            val iter = sessionTemporaryWords.entries.iterator()
-            while (iter.hasNext()) {
-                val entry = iter.next()
-                entry.value.removeAll(normalized)
-                if (entry.value.isEmpty()) {
-                    iter.remove()
-                }
-            }
+            sessionTemporaryWords.removeAll(normalized)
         }
     }
 
     private fun currentTemporaryWordsSet(): Set<String> {
         synchronized(sessionTemporaryWords) {
-            val out = LinkedHashSet<String>()
-            for (set in sessionTemporaryWords.values) {
-                out.addAll(set)
-            }
-            return out
+            return LinkedHashSet(sessionTemporaryWords)
         }
     }
 
-    private fun snapshotTemporaryWordsByLength(): Map<Int, List<String>> {
+    private fun snapshotTemporaryWords(): List<String> {
         synchronized(sessionTemporaryWords) {
-            if (sessionTemporaryWords.isEmpty()) return emptyMap()
-            return sessionTemporaryWords.entries
-                .sortedBy { it.key }
-                .associate { (len, words) -> len to words.toList() }
+            return sessionTemporaryWords.toList()
         }
     }
 

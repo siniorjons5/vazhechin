@@ -18,11 +18,13 @@ import com.example.wordchin.domain.validator.PersianNormalizer
  *   avoiding expensive permutation generation (O(N!)).
  */
 class WordDiscoveryEngine(
-    private val dictionary: PersianDictionaryRepository
+    private val dictionary: PersianDictionaryRepository,
+    private val secondaryDictionary: PersianDictionaryRepository? = null
 ) {
 
     /**
      * Finds all valid, undiscovered dictionary words constructible from [letters].
+     * Searches both [dictionary] (primary 16k bank) and [secondaryDictionary] (reference 60k validation bank) if provided.
      *
      * @param letters The generated letter pool.
      * @param discoveredWords Set of words the player has already discovered and should be excluded.
@@ -44,43 +46,52 @@ class WordDiscoveryEngine(
 
         val constructibleSet = LinkedHashSet<String>()
 
-        for (word in dictionary.getAllWords()) {
-            val normalized = if (needsNormalization(word)) {
-                PersianNormalizer.normalize(word)
-            } else {
-                word
-            }
+        fun scanWords(words: Set<String>) {
+            for (word in words) {
+                val normalized = if (needsNormalization(word)) {
+                    PersianNormalizer.normalize(word)
+                } else {
+                    word
+                }
 
-            // 1. Skip if already discovered
-            if (normalizedDiscovered.contains(normalized)) {
-                continue
-            }
+                // 1. Skip if already discovered or already added
+                if (normalizedDiscovered.contains(normalized) || constructibleSet.contains(normalized)) {
+                    continue
+                }
 
-            // Count visible letters (exclude ZWNJ / whitespace) without allocating a new String
-            var visibleLength = 0
-            for (i in 0 until normalized.length) {
-                val c = normalized[i]
-                if (c != PersianNormalizer.ZWNJ && !c.isWhitespace()) {
-                    visibleLength++
+                // Count visible letters (exclude ZWNJ / whitespace) without allocating a new String
+                var visibleLength = 0
+                for (i in 0 until normalized.length) {
+                    val c = normalized[i]
+                    if (c != PersianNormalizer.ZWNJ && !c.isWhitespace()) {
+                        visibleLength++
+                    }
+                }
+
+                // 2. Skip if shorter than minWordLength, or longer than pool when reuse is disabled
+                if (visibleLength < minWordLength) {
+                    continue
+                }
+                if (!allowReuse && visibleLength > totalAvailableLetters) {
+                    continue
+                }
+
+                // 3. Matching (reuse-capable set check or strict frequency matching)
+                val matches = if (allowReuse) {
+                    canConstructWithReuse(normalized, availableChars)
+                } else {
+                    canConstruct(normalized, letterFrequency)
+                }
+                if (matches) {
+                    constructibleSet.add(normalized)
                 }
             }
+        }
 
-            // 2. Skip if shorter than minWordLength, or longer than pool when reuse is disabled
-            if (visibleLength < minWordLength) {
-                continue
-            }
-            if (!allowReuse && visibleLength > totalAvailableLetters) {
-                continue
-            }
-
-            // 3. Matching (reuse-capable set check or strict frequency matching)
-            val matches = if (allowReuse) {
-                canConstructWithReuse(normalized, availableChars)
-            } else {
-                canConstruct(normalized, letterFrequency)
-            }
-            if (matches) {
-                constructibleSet.add(normalized)
+        scanWords(dictionary.getAllWords())
+        secondaryDictionary?.getAllWords()?.let { refWords ->
+            if (refWords.isNotEmpty() && refWords !== dictionary.getAllWords()) {
+                scanWords(refWords)
             }
         }
 
