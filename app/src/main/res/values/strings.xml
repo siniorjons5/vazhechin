@@ -46,9 +46,9 @@
     <string name="stats_total_coins">مجموع سکه‌ها</string>
     <string name="stats_discovered_words">واژه‌های کشف‌شده</string>
     <string name="dictionary_dialog_title">بانک واژگان فارسی</string>
-    <string name="dictionary_total_words">کل واژه‌های معتبر</string>
+    <string name="dictionary_special_bonus_words">کلمات ویژه و بونوس</string>
+    <string name="dictionary_reference_words">بانک واژگان فارسی</string>
     <string name="dictionary_discovered_words">واژه‌های کشف‌شده</string>
-    <string name="dictionary_remaining_words">واژه‌های باقی‌مانده</string>
     <string name="player_profile_description">نشان بازیکن</string>
 
     <!-- Gameplay HUD -->
@@ -98,13 +98,13 @@
 
     <!-- Dual Word Bank Manager -->
     <string name="settings_word_bank_section">مدیریت واژگان</string>
-    <string name="settings_word_bank_title">بانک کلمات ویژه و بونوس</string>
-    <string name="settings_word_bank_subtitle_format">منبع انتخاب ویژه و بونوس • %1$s واژه</string>
-    <string name="settings_reference_bank_title">بانک مرجع واژگان فارسی</string>
-    <string name="settings_reference_bank_subtitle_format">معیار معتبر بودن کلمات • %1$s واژه</string>
+    <string name="settings_word_bank_title">کلمات ویژه و بونوس</string>
+    <string name="settings_word_bank_subtitle_format">فایل persian_words.txt • %1$s واژه</string>
+    <string name="settings_reference_bank_title">بانک واژگان فارسی</string>
+    <string name="settings_reference_bank_subtitle_format">فایل persian_reference_words.txt • %1$s واژه</string>
     <string name="manage_word_bank_button">مدیریت و حذف کلمات</string>
-    <string name="word_bank_title">بانک ویژه و بونوس</string>
-    <string name="word_bank_reference_title">بانک مرجع فارسی</string>
+    <string name="word_bank_title">کلمات ویژه و بونوس</string>
+    <string name="word_bank_reference_title">بانک واژگان فارسی</string>
     <string name="word_bank_selected_count_format">%1$s کلمه انتخاب شده</string>
     <string name="word_bank_search_hint">جستجو در بانک کلمات…</string>
     <string name="word_bank_clear_search">پاک کردن جستجو</string>

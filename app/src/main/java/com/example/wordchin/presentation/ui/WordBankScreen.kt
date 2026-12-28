@@ -180,7 +180,11 @@ fun WordBankScreen(
         }
     }
 
-    val allFilteredSelected = filteredWords.isNotEmpty() && filteredWords.all { selectedWords.contains(it) }
+    val allFilteredSelected = remember(filteredWords, selectedWords) {
+        filteredWords.isNotEmpty() &&
+            selectedWords.size >= filteredWords.size &&
+            filteredWords.all { selectedWords.contains(it) }
+    }
 
     // Pressing back clears active selection before closing the screen
     BackHandler {

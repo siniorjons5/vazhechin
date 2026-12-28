@@ -361,13 +361,12 @@ fun HomeScreen(
     }
 
     if (showDictionaryDialog) {
-        val remaining = (uiState.totalDictionarySize - uiState.discoveredWordsCount).coerceAtLeast(0)
         StatsSummaryDialog(
             title = stringResource(R.string.dictionary_dialog_title),
             rows = listOf(
-                stringResource(R.string.dictionary_total_words) to PersianDigits.format(uiState.totalDictionarySize, useGrouping = true),
-                stringResource(R.string.dictionary_discovered_words) to PersianDigits.format(uiState.discoveredWordsCount, useGrouping = true),
-                stringResource(R.string.dictionary_remaining_words) to PersianDigits.format(remaining, useGrouping = true)
+                stringResource(R.string.dictionary_special_bonus_words) to PersianDigits.format(uiState.totalDictionarySize, useGrouping = true),
+                stringResource(R.string.dictionary_reference_words) to PersianDigits.format(uiState.referenceDictionarySize, useGrouping = true),
+                stringResource(R.string.dictionary_discovered_words) to PersianDigits.format(uiState.discoveredWordsCount, useGrouping = true)
             ),
             icon = Icons.Rounded.MenuBook,
             primaryActionLabel = stringResource(R.string.manage_word_bank_button),
