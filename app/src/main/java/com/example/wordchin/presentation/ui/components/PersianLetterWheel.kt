@@ -185,9 +185,9 @@ fun PersianLetterWheel(
         modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
-        // Reserve ~68dp on each side for the Hint & System Clock badges while keeping the full Box touchable
-        val availableCenterWidth = (maxWidth - 132.dp).coerceAtLeast(180.dp)
-        val wheelSize = min(availableCenterWidth, maxHeight - 4.dp).coerceIn(184.dp, 256.dp)
+        // Reserve generous space on each side so the Hint & System Clock icons breathe comfortably away from the wheel
+        val availableCenterWidth = (maxWidth - 172.dp).coerceAtLeast(160.dp)
+        val wheelSize = min(availableCenterWidth, maxHeight - 8.dp).coerceIn(160.dp, 224.dp)
         // Measured from the 6 new 8-slot wheel skins:
         // center of each built-in cream wooden pad = 0.666 * outerR, diameter = 0.171 * wheelSize
         val builtInPadDiameter = (wheelSize * 0.171f).coerceIn(32.dp, 46.dp)

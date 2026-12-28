@@ -113,11 +113,11 @@ fun StageObjectiveBoard(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Ornate dark-blue gold-rimmed Found Words container with overlapping top pill tab
+        // Ornate dark-blue gold-rimmed Found Words container — compact single scrollable row
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(140.dp),
+                .height(76.dp),
             contentAlignment = Alignment.TopCenter
         ) {
             // Background frame respects user's adjustable opacity slider so artwork shines through!
@@ -133,26 +133,26 @@ fun StageObjectiveBoard(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 6.dp)
-                    .height(24.dp),
+                    .padding(top = 2.dp)
+                    .height(19.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = stringResource(R.string.found_words_ribbon_title),
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp
+                        fontSize = 11.sp
                     ),
                     color = GoldHighlight,
                     maxLines = 1
                 )
             }
 
-            // Inside panel: Found Words rendered cleanly as the 4 colored ornate pills
+            // Inside panel: single compact horizontal scrolling row of found word pills
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 18.dp, end = 18.dp, top = 38.dp, bottom = 14.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 21.dp, bottom = 7.dp)
                     .testTag("found_words_row"),
                 contentAlignment = Alignment.Center
             ) {
@@ -165,63 +165,48 @@ fun StageObjectiveBoard(
                         },
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontWeight = FontWeight.Medium,
-                            fontSize = 12.sp
+                            fontSize = 11.5.sp
                         ),
                         color = GoldHighlight.copy(alpha = 0.85f),
                         textAlign = TextAlign.Center,
-                        maxLines = 2
+                        maxLines = 1
                     )
                 } else {
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Show any fallback letter-hint chips neatly if revealed
-                        if (revealedChars1.isNotEmpty() || revealedChars2.isNotEmpty()) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                        // Inline fallback letter-hint chips if revealed, keeping total height to 1 row
+                        (revealedChars1 + revealedChars2).forEach { ch ->
+                            Box(
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .background(
+                                        Brush.verticalGradient(listOf(GoldHighlight, GoldBright, GoldRich)),
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(6.dp)),
+                                contentAlignment = Alignment.Center
                             ) {
-                                (revealedChars1 + revealedChars2).forEach { ch ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(24.dp)
-                                            .background(
-                                                Brush.verticalGradient(listOf(GoldHighlight, GoldBright, GoldRich)),
-                                                RoundedCornerShape(6.dp)
-                                            )
-                                            .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(6.dp)),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = ch.toString(),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = FontWeight.Black,
-                                                fontSize = 12.sp
-                                            ),
-                                            color = InkDarkBrown
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = ch.toString(),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 12.sp
+                                    ),
+                                    color = InkDarkBrown
+                                )
                             }
                         }
 
-                        if (foundWords.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                foundWords.forEachIndexed { idx, found ->
-                                    OrnateFoundWordPill(
-                                        foundWord = found,
-                                        alternateIndex = idx
-                                    )
-                                }
-                            }
+                        foundWords.forEachIndexed { idx, found ->
+                            OrnateFoundWordPill(
+                                foundWord = found,
+                                alternateIndex = idx
+                            )
                         }
                     }
                 }
@@ -298,8 +283,8 @@ private fun OrnateFoundWordPill(
 
     Box(
         modifier = modifier
-            .widthIn(min = 84.dp)
-            .height(38.dp),
+            .widthIn(min = 76.dp)
+            .height(34.dp),
         contentAlignment = Alignment.Center
     ) {
         Image(

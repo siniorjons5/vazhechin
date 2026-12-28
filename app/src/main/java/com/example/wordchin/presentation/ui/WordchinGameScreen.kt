@@ -13,6 +13,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -40,6 +43,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Opacity
+import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -68,16 +72,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -85,15 +95,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.theme.AmberCardMid
@@ -313,6 +326,21 @@ fun WordchinGameScreen(
         picked
     }
 
+    var isLayoutEditMode by remember { mutableStateOf(false) }
+    var foundBoxOffset by remember { mutableStateOf(Offset.Zero) }
+    var inputBarOffset by remember { mutableStateOf(Offset.Zero) }
+    var wheelOffset by remember { mutableStateOf(Offset.Zero) }
+    var hintOffset by remember { mutableStateOf(Offset.Zero) }
+    var clockOffset by remember { mutableStateOf(Offset.Zero) }
+    val resetLayoutOffsets = {
+        foundBoxOffset = Offset.Zero
+        inputBarOffset = Offset.Zero
+        wheelOffset = Offset.Zero
+        hintOffset = Offset.Zero
+        clockOffset = Offset.Zero
+    }
+    val density = LocalDensity.current
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Scaffold(
             modifier = modifier.fillMaxSize(),
@@ -343,22 +371,22 @@ fun WordchinGameScreen(
                             contentAlignment = Alignment.TopCenter
                         ) {
                             val minViewportHeight = maxHeight
-                            val centeredTopGap = ((minViewportHeight - 540.dp) * 0.36f).coerceIn(12.dp, 68.dp)
-                            val centeredBottomGap = ((minViewportHeight - 540.dp) * 0.34f).coerceIn(10.dp, 62.dp)
+                            val centeredTopGap = ((minViewportHeight - 470.dp) * 0.38f).coerceIn(14.dp, 88.dp)
+                            val centeredBottomGap = ((minViewportHeight - 470.dp) * 0.34f).coerceIn(12.dp, 76.dp)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .widthIn(max = 560.dp)
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(rememberScrollState(), enabled = !isLayoutEditMode)
                                     .heightIn(min = minViewportHeight)
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                // TOP GROUP: Clean Hamburger Header + Found Words Panel
+                                // TOP GROUP: Clean Hamburger Header + Compact Single-Row Found Words Panel
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     // 1. Top Ornate Header Bar (Hamburger Menu | Centered Stage Plaque | Animated Coin Pill)
                                     OrnateGameplayHeader(
@@ -368,6 +396,8 @@ fun WordchinGameScreen(
                                         lastCoinsEarned = uiState.lastCoinsEarned,
                                         foundWordsBoxOpacity = uiState.foundWordsBoxOpacity,
                                         soundEnabled = uiState.soundEnabled && uiState.masterVolume > 0.001f,
+                                        isLayoutEditMode = isLayoutEditMode,
+                                        onToggleLayoutEditMode = { isLayoutEditMode = !isLayoutEditMode },
                                         onGoHome = { viewModel.onEvent(GameUiEvent.GoHome) },
                                         onOpenSettings = { viewModel.onEvent(GameUiEvent.OpenSettings) },
                                         onOpenSoundSettings = { viewModel.onEvent(GameUiEvent.OpenSoundSettings) },
@@ -385,27 +415,39 @@ fun WordchinGameScreen(
                                         )
                                     }
 
-                                    // 2. Clean Found Words Panel (replaces old Special & Bonus sections)
+                                    // 2. Clean Found Words Panel (compact single scrollable row, draggable in edit mode)
                                     val isFirstStage = uiState.currentStageNumber == 1L
-                                    StageObjectiveBoard(
-                                        specialWordText = uiState.specialWordText,
-                                        specialWordFound = uiState.specialWordFound,
-                                        revealedSpecialIndices = uiState.revealedSpecialIndices,
-                                        secondSpecialWordText = uiState.secondSpecialWordText,
-                                        secondSpecialWordFound = uiState.secondSpecialWordFound,
-                                        revealedSecondSpecialIndices = uiState.revealedSecondSpecialIndices,
-                                        bonusWordText = uiState.bonusWordText,
-                                        bonusWordFound = uiState.bonusWordFound,
-                                        hasBonusWord = uiState.bonusWordLength > 0,
-                                        foundWords = uiState.foundWords,
-                                        isStageCompleted = uiState.isStageCompleted,
-                                        isFirstStage = isFirstStage,
-                                        isNightMode = isNightMode,
-                                        canGoPreviousStage = uiState.canGoPreviousStage,
-                                        foundWordsBoxOpacity = uiState.foundWordsBoxOpacity,
-                                        onPreviousStage = { viewModel.onEvent(GameUiEvent.PreviousStageTapped) },
-                                        onNextStage = { viewModel.onEvent(GameUiEvent.NextStageTapped) }
-                                    )
+                                    DraggableLayoutItem(
+                                        label = "found",
+                                        offsetPx = foundBoxOffset,
+                                        onOffsetChange = { foundBoxOffset = it },
+                                        editMode = isLayoutEditMode,
+                                        badgeAlignment = Alignment.BottomCenter,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp)
+                                            .zIndex(if (isLayoutEditMode) 30f else 1f)
+                                    ) {
+                                        StageObjectiveBoard(
+                                            specialWordText = uiState.specialWordText,
+                                            specialWordFound = uiState.specialWordFound,
+                                            revealedSpecialIndices = uiState.revealedSpecialIndices,
+                                            secondSpecialWordText = uiState.secondSpecialWordText,
+                                            secondSpecialWordFound = uiState.secondSpecialWordFound,
+                                            revealedSecondSpecialIndices = uiState.revealedSecondSpecialIndices,
+                                            bonusWordText = uiState.bonusWordText,
+                                            bonusWordFound = uiState.bonusWordFound,
+                                            hasBonusWord = uiState.bonusWordLength > 0,
+                                            foundWords = uiState.foundWords,
+                                            isStageCompleted = uiState.isStageCompleted,
+                                            isFirstStage = isFirstStage,
+                                            isNightMode = isNightMode,
+                                            canGoPreviousStage = uiState.canGoPreviousStage,
+                                            foundWordsBoxOpacity = uiState.foundWordsBoxOpacity,
+                                            onPreviousStage = { viewModel.onEvent(GameUiEvent.PreviousStageTapped) },
+                                            onNextStage = { viewModel.onEvent(GameUiEvent.NextStageTapped) }
+                                        )
+                                    }
 
                                     // 2.5 Sequential RTL Clues revealed from special_words_clean.json
                                     AnimatedVisibility(
@@ -431,59 +473,97 @@ fun WordchinGameScreen(
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    OrnateWordInputBar(
-                                        selectedWord = uiState.selectedWord,
-                                        showPlaceholderHint = isFirstStage,
-                                        canSubmit = uiState.canSubmit && !uiState.isTimeUp,
-                                        canClearOrBackspace = uiState.canBackspace && !uiState.isTimeUp,
-                                        errorPulseToken = uiState.submitErrorPulseToken,
-                                        onSubmit = { viewModel.onEvent(GameUiEvent.SubmitTapped) },
-                                        onBackspace = { viewModel.onEvent(GameUiEvent.BackspaceTapped) },
-                                        onClearAll = { viewModel.onEvent(GameUiEvent.ClearTapped) }
-                                    )
+                                    DraggableLayoutItem(
+                                        label = "input",
+                                        offsetPx = inputBarOffset,
+                                        onOffsetChange = { inputBarOffset = it },
+                                        editMode = isLayoutEditMode,
+                                        badgeAlignment = Alignment.TopCenter,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp)
+                                            .zIndex(if (isLayoutEditMode) 31f else 2f)
+                                    ) {
+                                        OrnateWordInputBar(
+                                            selectedWord = uiState.selectedWord,
+                                            showPlaceholderHint = isFirstStage,
+                                            canSubmit = uiState.canSubmit && !uiState.isTimeUp,
+                                            canClearOrBackspace = uiState.canBackspace && !uiState.isTimeUp,
+                                            errorPulseToken = uiState.submitErrorPulseToken,
+                                            onSubmit = { viewModel.onEvent(GameUiEvent.SubmitTapped) },
+                                            onBackspace = { viewModel.onEvent(GameUiEvent.BackspaceTapped) },
+                                            onClearAll = { viewModel.onEvent(GameUiEvent.ClearTapped) }
+                                        )
+                                    }
 
                                     // 4. Play Deck: Hint (1-5) | Full-Area 8-Slot Spinner Wheel | System Clock
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(266.dp),
+                                            .height(240.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        PersianLetterWheel(
-                                            letters = uiState.availableLetters,
-                                            enabled = !uiState.isTimeUp,
-                                            isNightMode = isNightMode,
-                                            wheelSkinId = uiState.selectedWheelSkinId,
-                                            onLetterClick = { letterId ->
-                                                viewModel.onEvent(GameUiEvent.LetterTapped(letterId))
-                                            },
+                                        DraggableLayoutItem(
+                                            label = "wheel",
+                                            offsetPx = wheelOffset,
+                                            onOffsetChange = { wheelOffset = it },
+                                            editMode = isLayoutEditMode,
+                                            badgeAlignment = Alignment.BottomCenter,
                                             modifier = Modifier
                                                 .fillMaxSize()
-                                                .zIndex(5f)
-                                        )
+                                                .zIndex(if (isLayoutEditMode) 28f else 5f)
+                                        ) {
+                                            PersianLetterWheel(
+                                                letters = uiState.availableLetters,
+                                                enabled = !uiState.isTimeUp && !isLayoutEditMode,
+                                                isNightMode = isNightMode,
+                                                wheelSkinId = uiState.selectedWheelSkinId,
+                                                onLetterClick = { letterId ->
+                                                    viewModel.onEvent(GameUiEvent.LetterTapped(letterId))
+                                                },
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        }
 
                                         // Right side in RTL (start) -> Hint Button (1..5 green bulb icons)
-                                        OrnateHintSpriteButton(
-                                            hintsRemaining = uiState.hintsRemaining,
-                                            enabled = !uiState.allSpecialWordsFound &&
-                                                !uiState.isTimeUp,
-                                            onClick = { viewModel.onEvent(GameUiEvent.HintTapped) },
+                                        DraggableLayoutItem(
+                                            label = "hint",
+                                            offsetPx = hintOffset,
+                                            onOffsetChange = { hintOffset = it },
+                                            editMode = isLayoutEditMode,
+                                            badgeAlignment = Alignment.BottomCenter,
                                             modifier = Modifier
                                                 .align(Alignment.CenterStart)
-                                                .zIndex(12f)
-                                        )
+                                                .zIndex(if (isLayoutEditMode) 35f else 12f)
+                                        ) {
+                                            OrnateHintSpriteButton(
+                                                hintsRemaining = uiState.hintsRemaining,
+                                                enabled = !uiState.allSpecialWordsFound &&
+                                                    !uiState.isTimeUp &&
+                                                    !isLayoutEditMode,
+                                                onClick = { viewModel.onEvent(GameUiEvent.HintTapped) }
+                                            )
+                                        }
 
                                         // Left side in RTL (end) -> Live System Clock (gentle wiggle on 20-min reminder)
-                                        OrnateStopwatchBadge(
-                                            countdownSeconds = if (uiState.gameMode == GameMode.TIMED) uiState.remainingSeconds else null,
-                                            isLowTime = uiState.gameMode == GameMode.TIMED && uiState.remainingSeconds <= 15,
-                                            wiggleTrigger = uiState.eyeRestTriggerCount,
+                                        DraggableLayoutItem(
+                                            label = "clock",
+                                            offsetPx = clockOffset,
+                                            onOffsetChange = { clockOffset = it },
+                                            editMode = isLayoutEditMode,
+                                            badgeAlignment = Alignment.BottomCenter,
                                             modifier = Modifier
                                                 .align(Alignment.CenterEnd)
-                                                .zIndex(12f)
-                                        )
+                                                .zIndex(if (isLayoutEditMode) 36f else 12f)
+                                        ) {
+                                            OrnateStopwatchBadge(
+                                                countdownSeconds = if (uiState.gameMode == GameMode.TIMED) uiState.remainingSeconds else null,
+                                                isLowTime = uiState.gameMode == GameMode.TIMED && uiState.remainingSeconds <= 15,
+                                                wiggleTrigger = uiState.eyeRestTriggerCount
+                                            )
+                                        }
                                     }
 
                                     // Alerts positioned BELOW the wheel & auto-hidden after 2 seconds
@@ -494,7 +574,7 @@ fun WordchinGameScreen(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         androidx.compose.animation.AnimatedVisibility(
-                                            visible = uiState.feedback != null,
+                                            visible = uiState.feedback != null && !isLayoutEditMode,
                                             enter = fadeIn(animationSpec = tween(180)),
                                             exit = fadeOut(animationSpec = tween(220))
                                         ) {
@@ -513,7 +593,7 @@ fun WordchinGameScreen(
 
                                 // 5. Soft Non-Intrusive 20-20-20 Eye-Rest Reminder below the wheel
                                 AnimatedVisibility(
-                                    visible = uiState.showEyeRestReminder,
+                                    visible = uiState.showEyeRestReminder && !isLayoutEditMode,
                                     enter = fadeIn(animationSpec = tween(450)),
                                     exit = fadeOut(animationSpec = tween(450))
                                 ) {
@@ -522,6 +602,23 @@ fun WordchinGameScreen(
                                         onDismiss = { viewModel.onEvent(GameUiEvent.DismissEyeRestReminder) }
                                     )
                                 }
+                            }
+
+                            // Compact bottom control strip shown only during Drag-to-Position calibration mode
+                            if (isLayoutEditMode) {
+                                LayoutCalibrationBar(
+                                    foundDp = foundBoxOffset.toRoundedDpPair(density),
+                                    inputDp = inputBarOffset.toRoundedDpPair(density),
+                                    wheelDp = wheelOffset.toRoundedDpPair(density),
+                                    hintDp = hintOffset.toRoundedDpPair(density),
+                                    clockDp = clockOffset.toRoundedDpPair(density),
+                                    onReset = resetLayoutOffsets,
+                                    onDone = { isLayoutEditMode = false },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                                        .zIndex(50f)
+                                )
                             }
                         }
                     }
@@ -567,6 +664,8 @@ private fun OrnateGameplayHeader(
     lastCoinsEarned: Long,
     foundWordsBoxOpacity: Float,
     soundEnabled: Boolean,
+    isLayoutEditMode: Boolean,
+    onToggleLayoutEditMode: () -> Unit,
     onGoHome: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenSoundSettings: () -> Unit,
@@ -692,6 +791,31 @@ private fun OrnateGameplayHeader(
                                 onGoHome()
                             },
                             modifier = Modifier.testTag("menu_item_home")
+                        )
+
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (isLayoutEditMode) "بستن جابه‌جایی آیکون‌ها" else "تنظیم دستی جایگاه آیکون‌ها",
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    ),
+                                    color = if (isLayoutEditMode) CrimsonDeep else InkDarkBrown
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.OpenWith,
+                                    contentDescription = null,
+                                    tint = if (isLayoutEditMode) CrimsonDeep else GoldShadow
+                                )
+                            },
+                            onClick = {
+                                menuExpanded = false
+                                onToggleLayoutEditMode()
+                            },
+                            modifier = Modifier.testTag("menu_item_layout_edit")
                         )
 
                         HorizontalDivider(
@@ -1672,3 +1796,210 @@ private fun TargetBankChoiceCard(
         }
     }
 }
+
+private fun Offset.toRoundedDpPair(density: androidx.compose.ui.unit.Density): Pair<Int, Int> =
+    with(density) { x.toDp().value.roundToInt() to y.toDp().value.roundToInt() }
+
+private fun formatSignedDp(value: Int): String = when {
+    value > 0 -> "+$value"
+    else -> value.toString()
+}
+
+/**
+ * Interactive drag-to-position wrapper used during layout calibration mode.
+ * Uses root-space coordinates (`localToRoot`) so dragging stays 100% smooth with zero jitter,
+ * and shows live dp offsets in readable LTR monospace digits for easy screenshot sharing.
+ */
+@Composable
+private fun DraggableLayoutItem(
+    label: String,
+    offsetPx: Offset,
+    onOffsetChange: (Offset) -> Unit,
+    editMode: Boolean,
+    badgeAlignment: Alignment = Alignment.BottomCenter,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    val latestOffset by rememberUpdatedState(offsetPx)
+    val latestOnOffsetChange by rememberUpdatedState(onOffsetChange)
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+    val dragModifier = if (editMode) {
+        Modifier
+            .onGloballyPositioned { coordinates = it }
+            .border(
+                width = 1.5.dp,
+                color = GoldHighlight.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(12.dp)
+            )
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(
+                        requireUnconsumed = false,
+                        pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                    )
+                    val startCoords = coordinates ?: return@awaitEachGesture
+                    var lastRootPos = startCoords.localToRoot(down.position)
+                    down.consume()
+                    while (true) {
+                        val event = awaitPointerEvent(
+                            pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                        )
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        val currentCoords = coordinates
+                        if (currentCoords != null) {
+                            val currentRootPos = currentCoords.localToRoot(change.position)
+                            val delta = currentRootPos - lastRootPos
+                            lastRootPos = currentRootPos
+                            if (delta != Offset.Zero) {
+                                latestOnOffsetChange(latestOffset + delta)
+                            }
+                        }
+                        change.consume()
+                    }
+                }
+            }
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = modifier
+            .offset { IntOffset(offsetPx.x.roundToInt(), offsetPx.y.roundToInt()) }
+            .then(dragModifier)
+    ) {
+        content()
+
+        if (editMode) {
+            val (xDp, yDp) = offsetPx.toRoundedDpPair(density)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Box(
+                    modifier = Modifier
+                        .align(badgeAlignment)
+                        .offset(
+                            y = if (badgeAlignment == Alignment.TopCenter || badgeAlignment == Alignment.TopStart || badgeAlignment == Alignment.TopEnd) {
+                                (-18).dp
+                            } else {
+                                18.dp
+                            }
+                        )
+                        .zIndex(60f)
+                        .background(
+                            color = Color.Black.copy(alpha = 0.84f),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .border(1.dp, GoldHighlight.copy(alpha = 0.85f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "$label: ${formatSignedDp(xDp)}, ${formatSignedDp(yDp)}",
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp
+                        ),
+                        color = GoldHighlight,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayoutCalibrationBar(
+    foundDp: Pair<Int, Int>,
+    inputDp: Pair<Int, Int>,
+    wheelDp: Pair<Int, Int>,
+    hintDp: Pair<Int, Int>,
+    clockDp: Pair<Int, Int>,
+    onReset: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 520.dp)
+            .testTag("layout_calibration_bar"),
+        color = Color.Black.copy(alpha = 0.86f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.2.dp, GoldRich),
+        shadowElevation = 8.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Text(
+                    text = "found(${formatSignedDp(foundDp.first)},${formatSignedDp(foundDp.second)})  " +
+                        "input(${formatSignedDp(inputDp.first)},${formatSignedDp(inputDp.second)})  " +
+                        "wheel(${formatSignedDp(wheelDp.first)},${formatSignedDp(wheelDp.second)})\n" +
+                        "hint(${formatSignedDp(hintDp.first)},${formatSignedDp(hintDp.second)})  " +
+                        "clock(${formatSignedDp(clockDp.first)},${formatSignedDp(clockDp.second)})",
+                    style = TextStyle(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp
+                    ),
+                    color = GoldHighlight,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onReset,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("layout_reset_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "بازنشانی",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White
+                    )
+                }
+                Button(
+                    onClick = onDone,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TurquoiseMid,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("layout_done_button")
+                ) {
+                    Text(
+                        text = "بستن و تایید",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
+                    )
+                }
+            }
+        }
+    }
+}
+
