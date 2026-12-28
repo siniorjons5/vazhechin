@@ -2,9 +2,11 @@ package com.example.wordchin.presentation
 
 import android.app.Application
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import java.io.File
 import com.example.wordchin.data.db.WordchinDatabase
 import com.example.wordchin.data.db.entity.StageEntity
 import com.example.wordchin.data.db.entity.StageWordEntity
@@ -33,6 +35,7 @@ import com.example.wordchin.domain.model.WordRole
 import com.example.wordchin.domain.repository.PersianDictionaryRepository
 import com.example.wordchin.domain.repository.SentenceRepository
 import com.example.wordchin.domain.validator.PersianNormalizer
+import com.example.wordchin.presentation.audio.MusicTrackRegistry
 import com.example.wordchin.presentation.ui.components.PersianDigits
 import com.example.wordchin.presentation.ui.theme.WheelSkinRegistry
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +100,18 @@ class GameViewModel(
             musicEnabled = initialEyeCare.musicEnabled,
             musicVolume = initialEyeCare.musicVolume,
             sfxEnabled = initialEyeCare.sfxEnabled,
-            sfxVolume = initialEyeCare.sfxVolume
+            sfxVolume = initialEyeCare.sfxVolume,
+            selectedMusicTrackId = if (
+                initialEyeCare.selectedMusicTrackId == MusicTrackRegistry.TRACK_ID_CUSTOM &&
+                (initialEyeCare.customMusicTrackPath.isBlank() || !File(initialEyeCare.customMusicTrackPath).exists())
+            ) {
+                MusicTrackRegistry.TRACK_ID_RANDOM
+            } else {
+                initialEyeCare.selectedMusicTrackId
+            },
+            musicLoopEnabled = initialEyeCare.musicLoopEnabled,
+            customMusicTrackName = initialEyeCare.customMusicTrackName,
+            customMusicTrackPath = initialEyeCare.customMusicTrackPath
         )
     )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
@@ -398,6 +412,28 @@ class GameViewModel(
                 }
                 _uiState.update { it.copy(sfxVolume = clamped, sfxEnabled = shouldEnable) }
             }
+            is GameUiEvent.SelectMusicTrack -> {
+                eyeCareStore.saveSelectedMusicTrackId(event.trackId)
+                if (! _uiState.value.musicEnabled) {
+                    eyeCareStore.saveMusicEnabled(true)
+                }
+                _uiState.update {
+                    it.copy(
+                        selectedMusicTrackId = event.trackId,
+                        musicEnabled = true
+                    )
+                }
+            }
+            is GameUiEvent.SetMusicLoopEnabled -> {
+                eyeCareStore.saveMusicLoopEnabled(event.enabled)
+                _uiState.update { it.copy(musicLoopEnabled = event.enabled) }
+            }
+            is GameUiEvent.ImportCustomMusicFromUri -> {
+                importCustomMusicFromUri(event.uriString)
+            }
+            is GameUiEvent.ClearCustomMusicTrack -> {
+                clearCustomMusicTrack()
+            }
             is GameUiEvent.RefreshStats -> {
                 viewModelScope.launch { refreshStats() }
             }
@@ -491,7 +527,7 @@ class GameViewModel(
                 restoreAllDeletedWords()
             }
             is GameUiEvent.ConfirmAddWordToBank -> {
-                confirmAddPendingWord()
+                confirmAddPendingWord(event.targetBank)
             }
             is GameUiEvent.DismissAddWordToBank -> {
                 dismissPendingWordDialog()
@@ -504,6 +540,9 @@ class GameViewModel(
             }
             is GameUiEvent.ImportWordsFromText -> {
                 importWordsFromText(event.rawText)
+            }
+            is GameUiEvent.ExportWordsToUri -> {
+                exportWordsToUri(event.uriString, event.wordsToExport)
             }
             is GameUiEvent.DismissWordBankMessage -> {
                 _uiState.update { it.copy(wordBankFeedbackMessage = null) }
@@ -756,6 +795,118 @@ class GameViewModel(
             }
         }
         refreshStats()
+    }
+
+    private fun exportWordsToUri(uriString: String, explicitWords: List<String>?) {
+        val context = appContext ?: return
+        val bankType = _uiState.value.activeWordBankType
+        _uiState.update { it.copy(isUpdatingWordBank = true, wordBankFeedbackMessage = null) }
+        viewModelScope.launch {
+            val exportResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val wordsList = if (!explicitWords.isNullOrEmpty()) {
+                        explicitWords
+                    } else {
+                        dictionaryFor(bankType).getAllWords().sorted()
+                    }
+                    val uri = Uri.parse(uriString)
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                            wordsList.forEachIndexed { index, word ->
+                                if (index > 0) writer.newLine()
+                                writer.write(word)
+                            }
+                        }
+                    } ?: error("Cannot open output stream")
+                    wordsList.size
+                }
+            }
+            val bankLabel = if (bankType == WordBankType.PRIMARY) "کلمات ویژه و بونوس" else "بانک واژگان فارسی"
+            _uiState.update {
+                it.copy(
+                    isUpdatingWordBank = false,
+                    wordBankFeedbackMessage = exportResult.fold(
+                        onSuccess = { count ->
+                            "${PersianDigits.format(count, useGrouping = true)} کلمه از «$bankLabel» با موفقیت ذخیره شد."
+                        },
+                        onFailure = {
+                            "خطا در ذخیره فایل خروجی."
+                        }
+                    )
+                )
+            }
+        }
+    }
+
+    private fun importCustomMusicFromUri(uriString: String) {
+        val context = appContext ?: return
+        viewModelScope.launch {
+            val imported = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = Uri.parse(uriString)
+                    val displayName = context.contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0) cursor.getString(idx) else null
+                        } else {
+                            null
+                        }
+                    }?.takeIf { it.isNotBlank() } ?: "آهنگ دلخواه شما"
+
+                    val outFile = File(context.filesDir, "custom_bgm_track")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        outFile.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    } ?: error("Cannot read selected audio file")
+                    displayName to outFile.absolutePath
+                }
+            }
+            imported.onSuccess { (displayName, filePath) ->
+                eyeCareStore.saveCustomMusicTrack(displayName, filePath)
+                eyeCareStore.saveSelectedMusicTrackId(MusicTrackRegistry.TRACK_ID_CUSTOM)
+                if (!_uiState.value.musicEnabled) {
+                    eyeCareStore.saveMusicEnabled(true)
+                }
+                _uiState.update {
+                    it.copy(
+                        customMusicTrackName = displayName,
+                        customMusicTrackPath = filePath,
+                        selectedMusicTrackId = MusicTrackRegistry.TRACK_ID_CUSTOM,
+                        musicEnabled = true
+                    )
+                }
+            }
+        }
+    }
+
+    private fun clearCustomMusicTrack() {
+        val currentPath = _uiState.value.customMusicTrackPath
+        viewModelScope.launch(Dispatchers.IO) {
+            if (currentPath.isNotBlank()) {
+                runCatching { File(currentPath).delete() }
+            }
+        }
+        eyeCareStore.saveCustomMusicTrack("", "")
+        val fallbackTrack = if (_uiState.value.selectedMusicTrackId == MusicTrackRegistry.TRACK_ID_CUSTOM) {
+            MusicTrackRegistry.TRACK_ID_RANDOM
+        } else {
+            _uiState.value.selectedMusicTrackId
+        }
+        eyeCareStore.saveSelectedMusicTrackId(fallbackTrack)
+        _uiState.update {
+            it.copy(
+                customMusicTrackName = "",
+                customMusicTrackPath = "",
+                selectedMusicTrackId = fallbackTrack
+            )
+        }
     }
 
     private fun startEyeRestTimerIfNeeded() {
@@ -1584,11 +1735,9 @@ class GameViewModel(
         refreshStats()
     }
 
-    private fun confirmAddPendingWord() {
+    private fun confirmAddPendingWord(targetBank: WordBankType = WordBankType.PRIMARY) {
         val snapshot = _uiState.value
         val wordToAdd = snapshot.pendingWordToAdd ?: return
-        val wordLength = snapshot.pendingWordToAddLength.takeIf { it >= GameUiState.MIN_WORD_LENGTH }
-            ?: countVisibleLength(wordToAdd)
 
         letterEngine.clearSelection()
         syncLetterState()
@@ -1599,11 +1748,18 @@ class GameViewModel(
             )
         }
 
+        val bankTitle = if (targetBank == WordBankType.PRIMARY) {
+            "بانک کلمات ویژه و بونوس"
+        } else {
+            "بانک واژگان فارسی"
+        }
+
         viewModelScope.launch {
-            val (stageResult, newRefSize, tempSnapshot) = withContext(Dispatchers.IO) {
-                addWordToTemporarySession(wordToAdd)
-                referenceDeletionStore.removeDeletedWords(listOf(wordToAdd))
-                validationDictionary.addWord(wordToAdd)
+            val (stageResult, newPrimarySize, newRefSize) = withContext(Dispatchers.IO) {
+                val targetDict = dictionaryFor(targetBank)
+                deletionStoreFor(targetBank).removeDeletedWords(listOf(wordToAdd))
+                importedStoreFor(targetBank).addWords(listOf(wordToAdd))
+                targetDict.addWord(wordToAdd)
                 lifecycleManager.registerVocabulary(listOf(wordToAdd))
 
                 val discovery = if (currentStageId > 0L && !_uiState.value.isTimeUp) {
@@ -1618,19 +1774,19 @@ class GameViewModel(
                 } else {
                     null
                 }
-                Triple(discovery, validationDictionary.size(), snapshotTemporaryWords())
+                Triple(discovery, masterDictionary.size(), validationDictionary.size())
             }
 
             _uiState.update {
                 it.copy(
-                    referenceDictionarySize = newRefSize,
-                    temporaryWords = tempSnapshot
+                    totalDictionarySize = newPrimarySize,
+                    referenceDictionarySize = newRefSize
                 )
             }
 
             if (stageResult is WordDiscoveryInStageResult.WordDiscovered) {
                 val banner = FeedbackBanner.Success(
-                    "کلمه «$wordToAdd» موقتاً به بانک مرجع اضافه و ثبت شد (+${stageResult.rewardAwarded} سکه)",
+                    "کلمه «$wordToAdd» به $bankTitle اضافه و ثبت شد (+${stageResult.rewardAwarded} سکه)",
                     stageResult.rewardAwarded
                 )
                 applyWordDiscoveredResult(stageResult, customBanner = banner)
@@ -1638,7 +1794,7 @@ class GameViewModel(
                 _uiState.update {
                     it.copy(
                         feedback = FeedbackBanner.Success(
-                            "کلمه «$wordToAdd» موقتاً به بانک مرجع اضافه شد.",
+                            "کلمه «$wordToAdd» به $bankTitle اضافه شد.",
                             0L
                         )
                     )

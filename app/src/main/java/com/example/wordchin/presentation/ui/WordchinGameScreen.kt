@@ -45,6 +45,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -109,6 +111,8 @@ import com.example.ui.theme.WalnutDark
 import com.example.ui.theme.WalnutLight
 import com.example.ui.theme.WalnutMid
 import com.example.ui.theme.WordchinTheme
+import com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader
+import com.example.wordchin.domain.model.WordBankType
 import com.example.wordchin.presentation.AppScreen
 import com.example.wordchin.presentation.FeedbackBanner
 import com.example.wordchin.presentation.GameMode
@@ -143,7 +147,10 @@ fun WordchinApp(
         soundEnabled = uiState.soundEnabled,
         masterVolume = uiState.masterVolume,
         musicEnabled = uiState.musicEnabled,
-        musicVolume = uiState.musicVolume
+        musicVolume = uiState.musicVolume,
+        selectedTrackId = uiState.selectedMusicTrackId,
+        customTrackPath = uiState.customMusicTrackPath,
+        loopEnabled = uiState.musicLoopEnabled
     )
 
     WordchinTheme(darkTheme = isNightMode) {
@@ -155,7 +162,7 @@ fun WordchinApp(
                     warmFilterEnabled = uiState.warmFilterEnabled,
                     onStartMode = { mode -> viewModel.onEvent(GameUiEvent.StartMode(mode)) },
                     onOpenSettings = { viewModel.onEvent(GameUiEvent.OpenSettings) },
-                    onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(com.example.wordchin.domain.model.WordBankType.PRIMARY)) },
+                    onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(WordBankType.PRIMARY)) },
                     onRefreshStats = { viewModel.onEvent(GameUiEvent.RefreshStats) },
                     modifier = modifier
                 )
@@ -174,19 +181,26 @@ fun WordchinApp(
                     musicVolume = uiState.musicVolume,
                     sfxEnabled = uiState.sfxEnabled,
                     sfxVolume = uiState.sfxVolume,
+                    selectedMusicTrackId = uiState.selectedMusicTrackId,
+                    customMusicTrackName = uiState.customMusicTrackName,
+                    musicLoopEnabled = uiState.musicLoopEnabled,
                     onDarkModeChange = { viewModel.onEvent(GameUiEvent.SetDarkModePreference(it)) },
                     onEyeRestReminderChange = { viewModel.onEvent(GameUiEvent.SetEyeRestReminderEnabled(it)) },
                     onWarmFilterChange = { viewModel.onEvent(GameUiEvent.SetWarmFilterEnabled(it)) },
                     onWheelSkinChange = { viewModel.onEvent(GameUiEvent.SelectWheelSkin(it)) },
                     onOpenSoundSettings = { viewModel.onEvent(GameUiEvent.OpenSoundSettings) },
-                    onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(com.example.wordchin.domain.model.WordBankType.PRIMARY)) },
-                    onOpenReferenceWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(com.example.wordchin.domain.model.WordBankType.REFERENCE)) },
+                    onSelectMusicTrack = { viewModel.onEvent(GameUiEvent.SelectMusicTrack(it)) },
+                    onMusicLoopChange = { viewModel.onEvent(GameUiEvent.SetMusicLoopEnabled(it)) },
+                    onImportCustomMusic = { viewModel.onEvent(GameUiEvent.ImportCustomMusicFromUri(it)) },
+                    onClearCustomMusic = { viewModel.onEvent(GameUiEvent.ClearCustomMusicTrack) },
+                    onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(WordBankType.PRIMARY)) },
+                    onOpenReferenceWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(WordBankType.REFERENCE)) },
                     onBack = { viewModel.onEvent(GameUiEvent.NavigateBack) },
                     modifier = modifier
                 )
             }
             AppScreen.WORD_BANK -> {
-                val isReference = uiState.activeWordBankType == com.example.wordchin.domain.model.WordBankType.REFERENCE
+                val isReference = uiState.activeWordBankType == WordBankType.REFERENCE
                 WordBankScreen(
                     words = uiState.wordBankWords,
                     deletedWordsCount = if (isReference) uiState.referenceDeletedWordsCount else uiState.deletedWordsCount,
@@ -194,11 +208,17 @@ fun WordchinApp(
                     bankTitle = stringResource(
                         if (isReference) R.string.word_bank_reference_title else R.string.word_bank_title
                     ),
-                    temporaryWords = if (isReference) uiState.temporaryWords else emptyList(),
+                    defaultExportFileName = if (isReference) {
+                        AssetPersianDictionaryLoader.REFERENCE_ASSET_FILE
+                    } else {
+                        AssetPersianDictionaryLoader.PRIMARY_ASSET_FILE
+                    },
+                    temporaryWords = emptyList(),
                     feedbackMessage = uiState.wordBankFeedbackMessage,
                     onDismissFeedback = { viewModel.onEvent(GameUiEvent.DismissWordBankMessage) },
                     onImportFromUri = { uri -> viewModel.onEvent(GameUiEvent.ImportWordsFromUri(uri)) },
                     onImportFromText = { text -> viewModel.onEvent(GameUiEvent.ImportWordsFromText(text)) },
+                    onExportToUri = { uri, subset -> viewModel.onEvent(GameUiEvent.ExportWordsToUri(uri, subset)) },
                     onClearTemporaryWords = { viewModel.onEvent(GameUiEvent.ClearTemporaryWords) },
                     onDeleteWords = { words -> viewModel.onEvent(GameUiEvent.DeleteWords(words)) },
                     onRestoreAll = { viewModel.onEvent(GameUiEvent.RestoreDeletedWords) },
@@ -233,12 +253,19 @@ fun WordchinApp(
                 musicVolume = uiState.musicVolume,
                 sfxEnabled = uiState.sfxEnabled,
                 sfxVolume = uiState.sfxVolume,
+                selectedTrackId = uiState.selectedMusicTrackId,
+                customTrackName = uiState.customMusicTrackName,
+                loopEnabled = uiState.musicLoopEnabled,
                 onToggleMasterSound = { viewModel.onEvent(GameUiEvent.ToggleSound) },
                 onMasterVolumeChange = { viewModel.onEvent(GameUiEvent.SetMasterVolume(it)) },
                 onToggleMusic = { viewModel.onEvent(GameUiEvent.SetMusicEnabled(!uiState.musicEnabled)) },
                 onMusicVolumeChange = { viewModel.onEvent(GameUiEvent.SetMusicVolume(it)) },
                 onToggleSfx = { viewModel.onEvent(GameUiEvent.SetSfxEnabled(!uiState.sfxEnabled)) },
                 onSfxVolumeChange = { viewModel.onEvent(GameUiEvent.SetSfxVolume(it)) },
+                onSelectTrack = { viewModel.onEvent(GameUiEvent.SelectMusicTrack(it)) },
+                onToggleLoop = { viewModel.onEvent(GameUiEvent.SetMusicLoopEnabled(it)) },
+                onImportCustomTrack = { viewModel.onEvent(GameUiEvent.ImportCustomMusicFromUri(it)) },
+                onClearCustomTrack = { viewModel.onEvent(GameUiEvent.ClearCustomMusicTrack) },
                 onDismiss = { viewModel.onEvent(GameUiEvent.DismissSoundSettings) }
             )
         }
@@ -486,8 +513,9 @@ fun WordchinGameScreen(
         AddWordConfirmDialog(
             word = candidateWord,
             wordLength = wordLen,
-            targetFileName = com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader.REFERENCE_ASSET_FILE,
-            onConfirm = { viewModel.onEvent(GameUiEvent.ConfirmAddWordToBank) },
+            onConfirm = { selectedBank ->
+                viewModel.onEvent(GameUiEvent.ConfirmAddWordToBank(selectedBank))
+            },
             onDismiss = { viewModel.onEvent(GameUiEvent.DismissAddWordToBank) }
         )
     }
@@ -1116,11 +1144,12 @@ private fun TimeUpDialog(
 private fun AddWordConfirmDialog(
     word: String,
     wordLength: Int,
-    targetFileName: String,
-    onConfirm: () -> Unit,
+    onConfirm: (WordBankType) -> Unit,
     onDismiss: () -> Unit
 ) {
     val persianLen = PersianDigits.format(wordLength)
+    var selectedBank by remember(word) { mutableStateOf(WordBankType.PRIMARY) }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -1128,8 +1157,8 @@ private fun AddWordConfirmDialog(
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth(0.88f)
-                    .widthIn(max = 390.dp)
+                    .fillMaxWidth(0.9f)
+                    .widthIn(max = 410.dp)
                     .testTag("add_word_confirm_dialog"),
                 shape = RoundedCornerShape(24.dp),
                 color = ParchmentInner,
@@ -1177,22 +1206,30 @@ private fun AddWordConfirmDialog(
                         textAlign = TextAlign.Center
                     )
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(GoldRich.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-                            .border(1.dp, GoldRich.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = stringResource(
-                                R.string.add_word_dialog_file_format,
-                                persianLen
-                            ),
+                            text = stringResource(R.string.add_word_target_bank_label),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = WalnutDark,
-                            textAlign = TextAlign.Center
+                            color = WalnutDark
+                        )
+
+                        TargetBankChoiceCard(
+                            title = stringResource(R.string.add_word_target_primary_title),
+                            subtitle = stringResource(R.string.add_word_target_primary_subtitle),
+                            selected = selectedBank == WordBankType.PRIMARY,
+                            tag = "add_word_bank_primary",
+                            onClick = { selectedBank = WordBankType.PRIMARY }
+                        )
+
+                        TargetBankChoiceCard(
+                            title = stringResource(R.string.add_word_target_reference_title),
+                            subtitle = stringResource(R.string.add_word_target_reference_subtitle),
+                            selected = selectedBank == WordBankType.REFERENCE,
+                            tag = "add_word_bank_reference",
+                            onClick = { selectedBank = WordBankType.REFERENCE }
                         )
                     }
 
@@ -1203,7 +1240,7 @@ private fun AddWordConfirmDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = onConfirm,
+                            onClick = { onConfirm(selectedBank) },
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
@@ -1236,6 +1273,62 @@ private fun AddWordConfirmDialog(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TargetBankChoiceCard(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) GoldBright.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.65f),
+        border = BorderStroke(
+            width = if (selected) 1.8.dp else 1.dp,
+            color = if (selected) TurquoiseMid else GoldRich.copy(alpha = 0.45f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(tag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            RadioButton(
+                selected = selected,
+                onClick = onClick,
+                colors = RadioButtonDefaults.colors(
+                    selectedColor = TurquoiseMid,
+                    unselectedColor = WalnutMid
+                )
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                    ),
+                    color = InkDarkBrown
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = WalnutDark
+                )
             }
         }
     }

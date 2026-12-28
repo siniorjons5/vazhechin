@@ -161,17 +161,28 @@
     <string name="sound_status_muted">صدای بازی کاملاً قطع است</string>
     <string name="sound_status_channels_off">موسیقی و افکت‌های صوتی خاموش هستند</string>
     <string name="sound_status_summary_format">صدای کل روی %1$s٪ تنظیم شده است</string>
+    <string name="settings_music_track_title">انتخاب آهنگ پس‌زمینه</string>
+    <string name="settings_music_track_current_format">آهنگ فعال: %1$s</string>
+    <string name="settings_music_pick_custom">انتخاب آهنگ از گوشی</string>
+    <string name="settings_music_clear_custom">حذف آهنگ دلخواه</string>
+    <string name="settings_music_loop_title">حالت تکرار آهنگ (لوپ)</string>
+    <string name="settings_music_loop_on_subtitle">همین آهنگ به‌طور مداوم تکرار می‌شود</string>
+    <string name="settings_music_loop_off_subtitle">پس از پایان، آهنگ بعدی پخش می‌شود</string>
 
     <!-- Dual Specials & Stage Navigation -->
     <string name="previous_stage_button">برگشت به مرحله قبل</string>
     <string name="special_word_1_title">کلمه ویژه ۱</string>
     <string name="special_word_2_title">کلمه ویژه ۲</string>
 
-    <!-- Add Unknown Word Temporarily to Unified Validation Bank -->
-    <string name="add_word_dialog_title">افزودن موقت به بانک مرجع</string>
-    <string name="add_word_dialog_message_format">کلمه «%1$s» در بانک واژگان نیست.\nآیا مایلید این کلمه به صورت موقت به بانک مرجع فارسی اضافه شود؟</string>
-    <string name="add_word_dialog_file_format">اعتبارسنجی موقت در همین نشست (%1$s حرفی)</string>
-    <string name="add_word_confirm_button">تأیید و افزودن موقت</string>
+    <!-- Add Unknown Word to Selected Word Bank (Default: Bonus & Special) -->
+    <string name="add_word_dialog_title">افزودن کلمه جدید به واژگان</string>
+    <string name="add_word_dialog_message_format">کلمه «%1$s» (%2$s حرفی) در بانک واژگان نیست.\nمایلید به کدام واژگان اضافه شود؟</string>
+    <string name="add_word_target_bank_label">انتخاب واژگان مقصد:</string>
+    <string name="add_word_target_primary_title">بانک کلمات ویژه و بونوس</string>
+    <string name="add_word_target_primary_subtitle">پیش‌فرض • فایل persian_words.txt</string>
+    <string name="add_word_target_reference_title">بانک واژگان فارسی</string>
+    <string name="add_word_target_reference_subtitle">فایل persian_reference_words.txt</string>
+    <string name="add_word_confirm_button">تأیید و افزودن</string>
     <string name="add_word_cancel_button">انصراف</string>
     <string name="word_bank_temporary_title">کلمات موقت این نشست</string>
     <string name="word_bank_temporary_clear">پاک کردن موقت‌ها</string>
@@ -179,9 +190,18 @@
     <string name="word_bank_temporary_copied_format">%1$s کلمه موقت کپی شد</string>
     <string name="word_bank_temporary_cleared_snackbar">کلمات موقت این نشست پاک شدند</string>
 
-    <!-- Import .txt File / Text into Word Bank -->
+    <!-- Import & Export .txt File / Text in Word Bank -->
     <string name="word_bank_import_button">ورود .txt</string>
     <string name="word_bank_import_button_desc">ورود کلمات از فایل متنی یا متن</string>
+    <string name="word_bank_export_button">خروجی .txt</string>
+    <string name="word_bank_export_button_desc">ذخیره یا کپی کلمات این بانک</string>
+    <string name="word_bank_export_dialog_title">خروجی از بانک واژگان</string>
+    <string name="word_bank_export_dialog_subtitle_format">می‌توانید %1$s واژه موجود در این بخش را به‌صورت فایل متنی (هر کلمه در یک خط) ذخیره یا کپی کنید.</string>
+    <string name="word_bank_export_all_button_format">ذخیره کل بانک (%1$s واژه) در .txt</string>
+    <string name="word_bank_export_filtered_button_format">ذخیره فقط موارد نمایش‌داده‌شده (%1$s واژه)</string>
+    <string name="word_bank_export_selected_button_format">ذخیره موارد انتخاب‌شده (%1$s واژه)</string>
+    <string name="word_bank_export_copy_button">کپی همه در کلیپ‌بورد</string>
+    <string name="word_bank_export_copied_snackbar_format">%1$s کلمه در کلیپ‌بورد کپی شد</string>
     <string name="word_bank_import_dialog_title">ورود واژگان به بانک</string>
     <string name="word_bank_import_dialog_subtitle">فایل .txt خود را انتخاب کنید یا کلمات را وارد نمایید؛ فقط کلماتی که در این بانک نیستند اضافه می‌شوند.</string>
     <string name="word_bank_import_pick_file_button">انتخاب فایل .txt</string>

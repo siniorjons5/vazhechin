@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SelectAll
@@ -118,12 +119,14 @@ fun WordBankScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     bankTitle: String? = null,
+    defaultExportFileName: String = "persian_words.txt",
     temporaryWords: List<String> = emptyList(),
     onClearTemporaryWords: () -> Unit = {},
     feedbackMessage: String? = null,
     onDismissFeedback: () -> Unit = {},
     onImportFromUri: (String) -> Unit = {},
-    onImportFromText: (String) -> Unit = {}
+    onImportFromText: (String) -> Unit = {},
+    onExportToUri: (String, List<String>?) -> Unit = { _, _ -> }
 ) {
     var searchQuery by remember { mutableStateOf("") }
     // 0 = all, 2..5 = exact visible length, 6 = 6+
@@ -132,6 +135,8 @@ fun WordBankScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var pendingExportWords by remember { mutableStateOf<List<String>?>(null) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -146,6 +151,17 @@ fun WordBankScreen(
         }
     }
 
+    val createTxtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri: Uri? ->
+        val snapshot = pendingExportWords
+        pendingExportWords = null
+        if (uri != null) {
+            showExportDialog = false
+            onExportToUri(uri.toString(), snapshot)
+        }
+    }
+
     LaunchedEffect(feedbackMessage) {
         if (!feedbackMessage.isNullOrBlank()) {
             snackbarHostState.showSnackbar(feedbackMessage)
@@ -157,6 +173,7 @@ fun WordBankScreen(
     val restoredSnackbarText = stringResource(R.string.word_bank_restored_snackbar)
     val tempCopiedTemplate = stringResource(R.string.word_bank_temporary_copied_format)
     val tempClearedText = stringResource(R.string.word_bank_temporary_cleared_snackbar)
+    val exportCopiedTemplate = stringResource(R.string.word_bank_export_copied_snackbar_format)
 
     // Filter off the main thread so large custom word banks remain responsive while typing
     val filteredWords by produceState(
@@ -325,32 +342,6 @@ fun WordBankScreen(
                             )
                         }
 
-                        FilledTonalButton(
-                            onClick = { showImportDialog = true },
-                            enabled = !isLoading,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.filledTonalButtonColors(
-                                containerColor = GoldBright.copy(alpha = 0.25f),
-                                contentColor = InkDarkBrown
-                            ),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .testTag("word_bank_import_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.UploadFile,
-                                contentDescription = stringResource(R.string.word_bank_import_button_desc),
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.size(4.dp))
-                            Text(
-                                text = stringResource(R.string.word_bank_import_button),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                maxLines = 1
-                            )
-                        }
-
                         if (deletedWordsCount > 0) {
                             IconButton(
                                 onClick = { showRestoreConfirm = true },
@@ -366,6 +357,70 @@ fun WordBankScreen(
                             }
                         }
                     }
+
+                    // Import & Export Action Row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = { showImportDialog = true },
+                            enabled = !isLoading,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = GoldBright.copy(alpha = 0.25f),
+                                contentColor = InkDarkBrown
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("word_bank_import_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.UploadFile,
+                                contentDescription = stringResource(R.string.word_bank_import_button_desc),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(
+                                text = stringResource(R.string.word_bank_import_button),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                maxLines = 1
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = { showExportDialog = true },
+                            enabled = !isLoading && words.isNotEmpty(),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("word_bank_export_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = stringResource(R.string.word_bank_export_button_desc),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text(
+                                text = stringResource(R.string.word_bank_export_button),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
 
                     // Search box
                     OutlinedTextField(
@@ -761,6 +816,182 @@ fun WordBankScreen(
                 onImportFromText(rawText)
             },
             onDismiss = { showImportDialog = false }
+        )
+    }
+
+    if (showExportDialog) {
+        val selectedOrdered = remember(words, selectedWords) {
+            if (selectedWords.isEmpty()) emptyList() else words.filter { selectedWords.contains(it) }
+        }
+        ExportWordBankDialog(
+            totalCount = words.size,
+            filteredCount = if (filteredWords.size != words.size) filteredWords.size else null,
+            selectedCount = selectedOrdered.size,
+            onExportAll = {
+                pendingExportWords = null
+                createTxtLauncher.launch(defaultExportFileName)
+            },
+            onExportFiltered = {
+                pendingExportWords = filteredWords
+                createTxtLauncher.launch(defaultExportFileName)
+            },
+            onExportSelected = {
+                pendingExportWords = selectedOrdered
+                createTxtLauncher.launch(defaultExportFileName)
+            },
+            onCopyAll = {
+                val target = if (selectedOrdered.isNotEmpty()) selectedOrdered else filteredWords
+                clipboardManager.setText(AnnotatedString(target.joinToString("\n")))
+                showExportDialog = false
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        String.format(
+                            exportCopiedTemplate,
+                            PersianDigits.format(target.size, useGrouping = true)
+                        )
+                    )
+                }
+            },
+            onDismiss = { showExportDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun ExportWordBankDialog(
+    totalCount: Int,
+    filteredCount: Int?,
+    selectedCount: Int,
+    onExportAll: () -> Unit,
+    onExportFiltered: () -> Unit,
+    onExportSelected: () -> Unit,
+    onCopyAll: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = {
+                Text(
+                    text = stringResource(R.string.word_bank_export_dialog_title),
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.word_bank_export_dialog_subtitle_format,
+                            PersianDigits.format(totalCount, useGrouping = true)
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Button(
+                        onClick = onExportAll,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("export_all_words_button"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GoldBright,
+                            contentColor = InkDarkBrown
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            text = stringResource(
+                                R.string.word_bank_export_all_button_format,
+                                PersianDigits.format(totalCount, useGrouping = true)
+                            ),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            maxLines = 1
+                        )
+                    }
+
+                    if (filteredCount != null && filteredCount > 0) {
+                        FilledTonalButton(
+                            onClick = onExportFiltered,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("export_filtered_words_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.word_bank_export_filtered_button_format,
+                                    PersianDigits.format(filteredCount, useGrouping = true)
+                                ),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    if (selectedCount > 0) {
+                        FilledTonalButton(
+                            onClick = onExportSelected,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("export_selected_words_button"),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.word_bank_export_selected_button_format,
+                                    PersianDigits.format(selectedCount, useGrouping = true)
+                                ),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = onCopyAll,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("export_copy_words_button"),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(
+                            text = stringResource(R.string.word_bank_export_copy_button),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("cancel_export_dialog_button")
+                ) {
+                    Text(text = stringResource(R.string.word_bank_cancel))
+                }
+            }
         )
     }
 }

@@ -18,6 +18,10 @@ data class EyeCareSettings(
     val musicVolume: Float = 0.7f,
     val sfxEnabled: Boolean = true,
     val sfxVolume: Float = 0.85f,
+    val selectedMusicTrackId: String = EyeCarePreferencesStore.DEFAULT_MUSIC_TRACK_ID,
+    val musicLoopEnabled: Boolean = false,
+    val customMusicTrackName: String = "",
+    val customMusicTrackPath: String = "",
     val redHintSwapStageNumber: Long = 0L
 )
 
@@ -48,6 +52,11 @@ class EyeCarePreferencesStore(context: Context?) {
             musicVolume = p.getFloat(KEY_MUSIC_VOLUME, 0.7f).coerceIn(0f, 1f),
             sfxEnabled = p.getBoolean(KEY_SFX_ENABLED, true),
             sfxVolume = p.getFloat(KEY_SFX_VOLUME, 0.85f).coerceIn(0f, 1f),
+            selectedMusicTrackId = p.getString(KEY_SELECTED_MUSIC_TRACK, DEFAULT_MUSIC_TRACK_ID)
+                ?: DEFAULT_MUSIC_TRACK_ID,
+            musicLoopEnabled = p.getBoolean(KEY_MUSIC_LOOP_ENABLED, false),
+            customMusicTrackName = p.getString(KEY_CUSTOM_MUSIC_NAME, "") ?: "",
+            customMusicTrackPath = p.getString(KEY_CUSTOM_MUSIC_PATH, "") ?: "",
             redHintSwapStageNumber = p.getLong(KEY_RED_HINT_SWAP_STAGE, 0L)
         )
     }
@@ -101,11 +110,27 @@ class EyeCarePreferencesStore(context: Context?) {
         prefs?.edit()?.putFloat(KEY_SFX_VOLUME, volume.coerceIn(0f, 1f))?.apply()
     }
 
+    fun saveSelectedMusicTrackId(trackId: String) {
+        prefs?.edit()?.putString(KEY_SELECTED_MUSIC_TRACK, trackId)?.apply()
+    }
+
+    fun saveMusicLoopEnabled(enabled: Boolean) {
+        prefs?.edit()?.putBoolean(KEY_MUSIC_LOOP_ENABLED, enabled)?.apply()
+    }
+
+    fun saveCustomMusicTrack(name: String, path: String) {
+        prefs?.edit()
+            ?.putString(KEY_CUSTOM_MUSIC_NAME, name)
+            ?.putString(KEY_CUSTOM_MUSIC_PATH, path)
+            ?.apply()
+    }
+
     fun saveRedHintSwapStageNumber(stageNumber: Long) {
         prefs?.edit()?.putLong(KEY_RED_HINT_SWAP_STAGE, stageNumber.coerceAtLeast(0L))?.apply()
     }
 
     companion object {
+        const val DEFAULT_MUSIC_TRACK_ID = "random"
         private const val PREFS_NAME = "wordchin_eye_care_prefs"
         private const val KEY_DARK_MODE = "dark_mode_preference"
         private const val KEY_EYE_REST = "eye_rest_reminder_enabled"
@@ -119,6 +144,10 @@ class EyeCarePreferencesStore(context: Context?) {
         private const val KEY_MUSIC_VOLUME = "audio_music_volume"
         private const val KEY_SFX_ENABLED = "audio_sfx_enabled"
         private const val KEY_SFX_VOLUME = "audio_sfx_volume"
+        private const val KEY_SELECTED_MUSIC_TRACK = "audio_selected_music_track"
+        private const val KEY_MUSIC_LOOP_ENABLED = "audio_music_loop_enabled"
+        private const val KEY_CUSTOM_MUSIC_NAME = "audio_custom_music_name"
+        private const val KEY_CUSTOM_MUSIC_PATH = "audio_custom_music_path"
         private const val KEY_RED_HINT_SWAP_STAGE = "red_hint_swap_stage_number"
     }
 }

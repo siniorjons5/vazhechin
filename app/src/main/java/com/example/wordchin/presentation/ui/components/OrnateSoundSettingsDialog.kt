@@ -1,7 +1,11 @@
 package com.example.wordchin.presentation.ui.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,11 +28,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -75,11 +93,13 @@ import com.example.ui.theme.TurquoiseMid
 import com.example.ui.theme.WalnutDark
 import com.example.ui.theme.WalnutMid
 import com.example.wordchin.presentation.audio.GameSfxPlayer
+import com.example.wordchin.presentation.audio.MusicTrackRegistry
 import kotlin.math.roundToInt
 
 /**
  * Ornate Persian audio mixer dialog crafted from the bundled wood, gold, and turquoise sprites.
- * Supports independent Master, Background Music, and Sound Effects volume sliders & mute toggles.
+ * Supports independent Master, Background Music, and Sound Effects volume sliders & mute toggles,
+ * plus music track selection (built-in / random / custom file) and loop mode.
  */
 @Composable
 fun OrnateSoundSettingsDialog(
@@ -89,14 +109,28 @@ fun OrnateSoundSettingsDialog(
     musicVolume: Float,
     sfxEnabled: Boolean,
     sfxVolume: Float,
+    selectedTrackId: String = MusicTrackRegistry.TRACK_ID_RANDOM,
+    customTrackName: String = "",
+    loopEnabled: Boolean = false,
     onToggleMasterSound: () -> Unit,
     onMasterVolumeChange: (Float) -> Unit,
     onToggleMusic: () -> Unit,
     onMusicVolumeChange: (Float) -> Unit,
     onToggleSfx: () -> Unit,
     onSfxVolumeChange: (Float) -> Unit,
+    onSelectTrack: (String) -> Unit = {},
+    onToggleLoop: (Boolean) -> Unit = {},
+    onImportCustomTrack: (String) -> Unit = {},
+    onClearCustomTrack: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
+    val openAudioLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onImportCustomTrack(uri.toString())
+        }
+    }
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -240,6 +274,19 @@ fun OrnateSoundSettingsDialog(
                                     sfxVolume = newVol
                                 )
                             }
+                        )
+
+                        // 4. Music Track Selection & Loop Card
+                        OrnateMusicTrackCard(
+                            selectedTrackId = selectedTrackId,
+                            customTrackName = customTrackName,
+                            loopEnabled = loopEnabled,
+                            onSelectTrack = onSelectTrack,
+                            onToggleLoop = onToggleLoop,
+                            onPickCustomTrack = {
+                                openAudioLauncher.launch(arrayOf("audio/*"))
+                            },
+                            onClearCustomTrack = onClearCustomTrack
                         )
 
                         Spacer(modifier = Modifier.height(2.dp))
@@ -600,5 +647,213 @@ private fun OrnateAudioSpriteIconButton(
             contentScale = ContentScale.Fit,
             modifier = Modifier.size(visualSize)
         )
+    }
+}
+
+@Composable
+private fun OrnateMusicTrackCard(
+    selectedTrackId: String,
+    customTrackName: String,
+    loopEnabled: Boolean,
+    onSelectTrack: (String) -> Unit,
+    onToggleLoop: (Boolean) -> Unit,
+    onPickCustomTrack: () -> Unit,
+    onClearCustomTrack: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        WalnutMid.copy(alpha = 0.56f),
+                        WalnutDark.copy(alpha = 0.68f)
+                    )
+                )
+            )
+            .border(
+                width = 1.2.dp,
+                color = GoldRich.copy(alpha = 0.55f),
+                shape = RoundedCornerShape(20.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.LibraryMusic,
+                contentDescription = null,
+                tint = GoldHighlight,
+                modifier = Modifier.size(20.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_music_track_title),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = GoldHighlight
+                )
+                Text(
+                    text = stringResource(
+                        R.string.settings_music_track_current_format,
+                        MusicTrackRegistry.titleFor(selectedTrackId, customTrackName)
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFEBD9B4),
+                    maxLines = 1
+                )
+            }
+        }
+
+        LazyRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("dialog_music_tracks_row"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(MusicTrackRegistry.ALL_PRESETS, key = { it.id }) { option ->
+                val isSelected = selectedTrackId == option.id
+                Surface(
+                    onClick = { onSelectTrack(option.id) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) GoldBright else Color(0xFF2C1B0E),
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) GoldHighlight else GoldRich.copy(alpha = 0.4f)
+                    ),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("dialog_music_track_${option.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = InkDarkBrown,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = option.titlePersian,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                            ),
+                            color = if (isSelected) InkDarkBrown else Color(0xFFF3E4C6),
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            item(key = "custom_audio") {
+                val hasCustom = customTrackName.isNotBlank()
+                val isCustomSelected = selectedTrackId == MusicTrackRegistry.TRACK_ID_CUSTOM && hasCustom
+                Surface(
+                    onClick = {
+                        if (hasCustom && !isCustomSelected) {
+                            onSelectTrack(MusicTrackRegistry.TRACK_ID_CUSTOM)
+                        } else {
+                            onPickCustomTrack()
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isCustomSelected) GoldBright else TurquoiseDeep.copy(alpha = 0.72f),
+                    border = BorderStroke(
+                        width = 1.2.dp,
+                        color = if (isCustomSelected) GoldHighlight else TurquoiseLight.copy(alpha = 0.6f)
+                    ),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("dialog_pick_custom_music_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AudioFile,
+                            contentDescription = null,
+                            tint = if (isCustomSelected) InkDarkBrown else Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (hasCustom) customTrackName else stringResource(R.string.settings_music_pick_custom),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = if (isCustomSelected) InkDarkBrown else Color.White,
+                            maxLines = 1
+                        )
+                        if (hasCustom) {
+                            IconButton(
+                                onClick = onClearCustomTrack,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("dialog_clear_custom_music_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.settings_music_clear_custom),
+                                    tint = if (isCustomSelected) InkDarkBrown else Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Loop Mode Row
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFF23150A).copy(alpha = 0.7f))
+                .border(1.dp, GoldRich.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                .clickable { onToggleLoop(!loopEnabled) }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(
+                imageVector = if (loopEnabled) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                contentDescription = null,
+                tint = if (loopEnabled) TurquoiseLight else GoldHighlight,
+                modifier = Modifier.size(22.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_music_loop_title),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = GoldHighlight
+                )
+                Text(
+                    text = stringResource(
+                        if (loopEnabled) R.string.settings_music_loop_on_subtitle
+                        else R.string.settings_music_loop_off_subtitle
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFEBD9B4)
+                )
+            }
+            Switch(
+                checked = loopEnabled,
+                onCheckedChange = onToggleLoop,
+                modifier = Modifier.testTag("dialog_music_loop_switch"),
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = GoldHighlight,
+                    checkedTrackColor = TurquoiseMid
+                )
+            )
+        }
     }
 }

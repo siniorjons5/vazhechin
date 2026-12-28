@@ -1,6 +1,9 @@
 package com.example.wordchin.presentation.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -8,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,7 +39,12 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.WbTwilight
+import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -93,6 +102,7 @@ import com.example.ui.theme.GoldHighlight
 import com.example.ui.theme.GoldRich
 import com.example.ui.theme.InkDarkBrown
 import com.example.ui.theme.TurquoiseMid
+import com.example.wordchin.presentation.audio.MusicTrackRegistry
 import com.example.wordchin.presentation.ui.components.PersianDigits
 import com.example.wordchin.presentation.ui.theme.DarkModePreference
 
@@ -120,17 +130,31 @@ fun SettingsScreen(
     musicVolume: Float = 0.7f,
     sfxEnabled: Boolean = true,
     sfxVolume: Float = 0.85f,
+    selectedMusicTrackId: String = MusicTrackRegistry.TRACK_ID_RANDOM,
+    customMusicTrackName: String = "",
+    musicLoopEnabled: Boolean = false,
     onDarkModeChange: (DarkModePreference) -> Unit = {},
     onEyeRestReminderChange: (Boolean) -> Unit = {},
     onWarmFilterChange: (Boolean) -> Unit = {},
     onWheelSkinChange: (Int) -> Unit = {},
     onOpenSoundSettings: () -> Unit = {},
+    onSelectMusicTrack: (String) -> Unit = {},
+    onMusicLoopChange: (Boolean) -> Unit = {},
+    onImportCustomMusic: (String) -> Unit = {},
+    onClearCustomMusic: () -> Unit = {},
     onOpenWordBank: () -> Unit = {},
     onOpenReferenceWordBank: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showLicensesDialog by remember { mutableStateOf(false) }
+    val openAudioLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onImportCustomMusic(uri.toString())
+        }
+    }
 
     BackHandler(enabled = !showLicensesDialog) {
         onBack()
@@ -228,58 +252,257 @@ fun SettingsScreen(
                         val musicPct = PersianDigits.format(if (isEffectiveOn && musicEnabled) (musicVolume * 100f).roundToInt() else 0)
                         val sfxPct = PersianDigits.format(if (isEffectiveOn && sfxEnabled) (sfxVolume * 100f).roundToInt() else 0)
 
-                        Row(
-                            modifier = Modifier
-                                .testTag("settings_sound_item")
-                                .fillMaxWidth()
-                                .clickable(onClick = onOpenSoundSettings)
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(
-                                    id = if (isEffectiveOn) R.drawable.audio_btn_sound_on else R.drawable.audio_btn_sound_off
-                                ),
-                                contentDescription = stringResource(
-                                    if (isEffectiveOn) R.string.sound_button_on_description
-                                    else R.string.sound_button_off_description
-                                ),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(44.dp)
-                            )
-
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .testTag("settings_sound_item")
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onOpenSoundSettings)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                Text(
-                                    text = stringResource(R.string.settings_sound_title),
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold
+                                Image(
+                                    painter = painterResource(
+                                        id = if (isEffectiveOn) R.drawable.audio_btn_sound_on else R.drawable.audio_btn_sound_off
                                     ),
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    contentDescription = stringResource(
+                                        if (isEffectiveOn) R.string.sound_button_on_description
+                                        else R.string.sound_button_off_description
+                                    ),
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(44.dp)
                                 )
-                                Text(
-                                    text = if (!isEffectiveOn) {
-                                        stringResource(R.string.settings_sound_subtitle_muted)
-                                    } else {
-                                        stringResource(
-                                            R.string.settings_sound_subtitle_format,
-                                            masterPct,
-                                            musicPct,
-                                            sfxPct
-                                        )
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_sound_title),
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = if (!isEffectiveOn) {
+                                            stringResource(R.string.settings_sound_subtitle_muted)
+                                        } else {
+                                            stringResource(
+                                                R.string.settings_sound_subtitle_format,
+                                                masterPct,
+                                                musicPct,
+                                                sfxPct
+                                            )
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            )
+
+                            // Music Track Selector
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.LibraryMusic,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_music_track_title),
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.5.sp
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                R.string.settings_music_track_current_format,
+                                                MusicTrackRegistry.titleFor(selectedMusicTrackId, customMusicTrackName)
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+
+                                LazyRow(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("settings_music_tracks_row"),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    contentPadding = PaddingValues(horizontal = 16.dp)
+                                ) {
+                                    items(MusicTrackRegistry.ALL_PRESETS, key = { it.id }) { option ->
+                                        val isSelected = selectedMusicTrackId == option.id
+                                        Surface(
+                                            onClick = { onSelectMusicTrack(option.id) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isSelected) {
+                                                GoldBright
+                                            } else {
+                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                            },
+                                            border = BorderStroke(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = if (isSelected) {
+                                                    GoldRich
+                                                } else {
+                                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                                }
+                                            ),
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("settings_music_track_${option.id}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        tint = InkDarkBrown,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                                Text(
+                                                    text = option.titlePersian,
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium
+                                                    ),
+                                                    color = if (isSelected) InkDarkBrown else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    item(key = "settings_custom_audio") {
+                                        val hasCustom = customMusicTrackName.isNotBlank()
+                                        val isCustomSelected = selectedMusicTrackId == MusicTrackRegistry.TRACK_ID_CUSTOM && hasCustom
+                                        Surface(
+                                            onClick = {
+                                                if (hasCustom && !isCustomSelected) {
+                                                    onSelectMusicTrack(MusicTrackRegistry.TRACK_ID_CUSTOM)
+                                                } else {
+                                                    openAudioLauncher.launch(arrayOf("audio/*"))
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (isCustomSelected) {
+                                                GoldBright
+                                            } else {
+                                                MaterialTheme.colorScheme.secondaryContainer
+                                            },
+                                            border = BorderStroke(
+                                                width = if (isCustomSelected) 1.5.dp else 1.dp,
+                                                color = if (isCustomSelected) GoldRich else TurquoiseMid.copy(alpha = 0.55f)
+                                            ),
+                                            modifier = Modifier
+                                                .height(48.dp)
+                                                .testTag("settings_pick_custom_music_button")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.AudioFile,
+                                                    contentDescription = null,
+                                                    tint = if (isCustomSelected) InkDarkBrown else MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Text(
+                                                    text = if (hasCustom) {
+                                                        customMusicTrackName
+                                                    } else {
+                                                        stringResource(R.string.settings_music_pick_custom)
+                                                    },
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontWeight = if (isCustomSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                                    ),
+                                                    color = if (isCustomSelected) InkDarkBrown else MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    maxLines = 1
+                                                )
+                                                if (hasCustom) {
+                                                    IconButton(
+                                                        onClick = onClearCustomMusic,
+                                                        modifier = Modifier
+                                                            .size(48.dp)
+                                                            .testTag("settings_clear_custom_music_button")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Close,
+                                                            contentDescription = stringResource(R.string.settings_music_clear_custom),
+                                                            tint = if (isCustomSelected) InkDarkBrown else MaterialTheme.colorScheme.onSecondaryContainer,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            )
+
+                            // Music Loop Toggle
+                            EyeCareToggleRow(
+                                icon = if (musicLoopEnabled) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                title = stringResource(R.string.settings_music_loop_title),
+                                subtitle = stringResource(
+                                    if (musicLoopEnabled) R.string.settings_music_loop_on_subtitle
+                                    else R.string.settings_music_loop_off_subtitle
+                                ),
+                                checked = musicLoopEnabled,
+                                onCheckedChange = onMusicLoopChange,
+                                tag = "settings_music_loop_toggle"
                             )
                         }
                     }

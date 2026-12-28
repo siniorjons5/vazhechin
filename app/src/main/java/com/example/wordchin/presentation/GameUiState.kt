@@ -93,6 +93,10 @@ data class GameUiState(
     val musicVolume: Float = 0.7f,
     val sfxEnabled: Boolean = true,
     val sfxVolume: Float = 0.85f,
+    val selectedMusicTrackId: String = "random",
+    val musicLoopEnabled: Boolean = false,
+    val customMusicTrackName: String = "",
+    val customMusicTrackPath: String = "",
     val showSoundSettingsDialog: Boolean = false,
     val hintCostCoins: Long = 0L,
     val hintsUsedInStage: Int = 0,
@@ -188,6 +192,10 @@ sealed interface GameUiEvent {
     data class SetMusicVolume(val volume: Float) : GameUiEvent
     data class SetSfxEnabled(val enabled: Boolean) : GameUiEvent
     data class SetSfxVolume(val volume: Float) : GameUiEvent
+    data class SelectMusicTrack(val trackId: String) : GameUiEvent
+    data class SetMusicLoopEnabled(val enabled: Boolean) : GameUiEvent
+    data class ImportCustomMusicFromUri(val uriString: String) : GameUiEvent
+    data object ClearCustomMusicTrack : GameUiEvent
     data object RefreshStats : GameUiEvent
 
     // Eye-Care & Night Theme Events
@@ -201,11 +209,12 @@ sealed interface GameUiEvent {
     data class OpenWordBank(val bankType: WordBankType = WordBankType.PRIMARY) : GameUiEvent
     data class DeleteWords(val words: Set<String>) : GameUiEvent
     data object RestoreDeletedWords : GameUiEvent
-    data object ConfirmAddWordToBank : GameUiEvent
+    data class ConfirmAddWordToBank(val targetBank: WordBankType = WordBankType.PRIMARY) : GameUiEvent
     data object DismissAddWordToBank : GameUiEvent
     data object ClearTemporaryWords : GameUiEvent
     data class ImportWordsFromUri(val uriString: String) : GameUiEvent
     data class ImportWordsFromText(val rawText: String) : GameUiEvent
+    data class ExportWordsToUri(val uriString: String, val wordsToExport: List<String>? = null) : GameUiEvent
     data object DismissWordBankMessage : GameUiEvent
 
     // Paid New-Word Skip & Continue/Restart Events

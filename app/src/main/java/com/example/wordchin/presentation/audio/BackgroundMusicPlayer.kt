@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.ToneGenerator
+import androidx.annotation.RawRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -14,22 +15,63 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
- * Manages non-repeating random background music playback from bundled raw MP3 tracks.
- * Supports independent master & music volume sliders and instant mute/unmute transitions.
+ * Represents a selectable background music track or playback mode in Wordchin.
+ */
+data class MusicTrackOption(
+    val id: String,
+    val titlePersian: String,
+    @RawRes val rawResId: Int? = null
+)
+
+/**
+ * Registry of built-in background music tracks plus random & custom-file modes.
+ */
+object MusicTrackRegistry {
+    const val TRACK_ID_RANDOM = "random"
+    const val TRACK_ID_WORDCHIN = "bgm_wordchin"
+    const val TRACK_ID_RAINY = "bgm_rainy_wordscapes"
+    const val TRACK_ID_RESONANCE_1 = "bgm_gentle_resonances_1"
+    const val TRACK_ID_RESONANCE_2 = "bgm_gentle_resonances_2"
+    const val TRACK_ID_CUSTOM = "custom_audio"
+
+    val BUNDLED_TRACKS = listOf(
+        MusicTrackOption(TRACK_ID_WORDCHIN, "نغمه واژه‌چین", R.raw.bgm_wordchin),
+        MusicTrackOption(TRACK_ID_RAINY, "باران آرامش", R.raw.bgm_rainy_wordscapes),
+        MusicTrackOption(TRACK_ID_RESONANCE_1, "طنین ملایم ۱", R.raw.bgm_gentle_resonances_1),
+        MusicTrackOption(TRACK_ID_RESONANCE_2, "طنین ملایم ۲", R.raw.bgm_gentle_resonances_2)
+    )
+
+    val ALL_PRESETS = listOf(
+        MusicTrackOption(TRACK_ID_RANDOM, "پخش تصادفی (همه آهنگ‌ها)", null)
+    ) + BUNDLED_TRACKS
+
+    fun titleFor(trackId: String, customTrackName: String = ""): String {
+        if (trackId == TRACK_ID_CUSTOM) {
+            return customTrackName.ifBlank { "آهنگ دلخواه شما" }
+        }
+        return ALL_PRESETS.firstOrNull { it.id == trackId }?.titlePersian
+            ?: ALL_PRESETS.first().titlePersian
+    }
+
+    fun bundledOptionFor(trackId: String): MusicTrackOption? {
+        return BUNDLED_TRACKS.firstOrNull { it.id == trackId }
+    }
+}
+
+/**
+ * Manages background music playback from bundled raw MP3 tracks or a user-picked audio file.
+ * Supports:
+ * - Selecting a specific bundled track, custom audio file, or random shuffle across built-in tracks.
+ * - Loop mode (`loopEnabled`): repeats the active track continuously; when off, advances to the next track.
+ * - Independent master & music volume sliders with instant mute/unmute transitions.
  */
 class BackgroundMusicPlayer(context: Context) {
 
     private val appContext = context.applicationContext
-
-    private val tracks = listOf(
-        R.raw.bgm_wordchin,
-        R.raw.bgm_rainy_wordscapes,
-        R.raw.bgm_gentle_resonances_1,
-        R.raw.bgm_gentle_resonances_2
-    )
 
     private val audioAttributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_GAME)
@@ -37,13 +79,16 @@ class BackgroundMusicPlayer(context: Context) {
         .build()
 
     private var mediaPlayer: MediaPlayer? = null
-    private var lastTrackResId: Int? = null
+    private var lastPlayedTrackId: String? = null
     private var isPrepared = false
     private var isPreparing = false
     private var isSoundEnabled = true
     private var masterVolume = 1.0f
     private var isMusicEnabled = true
     private var musicVolume = 0.7f
+    private var selectedTrackId = MusicTrackRegistry.TRACK_ID_RANDOM
+    private var customTrackPath = ""
+    private var loopEnabled = false
     private var isResumed = false
     private var isReleased = false
 
@@ -57,30 +102,43 @@ class BackgroundMusicPlayer(context: Context) {
             0f
         }
 
-    fun setSoundEnabled(enabled: Boolean) {
-        setAudioSettings(
-            soundEnabled = enabled,
-            masterVolume = masterVolume,
-            musicEnabled = isMusicEnabled,
-            musicVolume = musicVolume
-        )
-    }
-
     fun setAudioSettings(
         soundEnabled: Boolean,
         masterVolume: Float,
         musicEnabled: Boolean,
-        musicVolume: Float
+        musicVolume: Float,
+        selectedTrackId: String = this.selectedTrackId,
+        customTrackPath: String = this.customTrackPath,
+        loopEnabled: Boolean = this.loopEnabled
     ) {
         if (isReleased) return
         val wasPlayingAllowed = shouldPlayMusic
+        val trackChanged = selectedTrackId != this.selectedTrackId ||
+            (selectedTrackId == MusicTrackRegistry.TRACK_ID_CUSTOM && customTrackPath != this.customTrackPath)
+        val loopChanged = loopEnabled != this.loopEnabled
+
         this.isSoundEnabled = soundEnabled
         this.masterVolume = masterVolume.coerceIn(0f, 1f)
         this.isMusicEnabled = musicEnabled
         this.musicVolume = musicVolume.coerceIn(0f, 1f)
+        this.selectedTrackId = selectedTrackId
+        this.customTrackPath = customTrackPath
+        this.loopEnabled = loopEnabled
 
         val vol = effectiveVolume
         applyVolumeSafely(vol)
+
+        if (loopChanged) {
+            applyLoopingSafely(loopEnabled)
+        }
+
+        if (trackChanged) {
+            releasePlayer()
+            if (shouldPlayMusic && isResumed) {
+                playSelectedOrNextTrack()
+            }
+            return
+        }
 
         if (shouldPlayMusic) {
             if (isResumed) {
@@ -120,20 +178,31 @@ class BackgroundMusicPlayer(context: Context) {
         }
     }
 
+    private fun applyLoopingSafely(loop: Boolean) {
+        val player = mediaPlayer ?: return
+        if (!isPrepared) return
+        try {
+            player.isLooping = loop
+        } catch (_: IllegalStateException) {
+            // Ignore if player transitioned to an invalid state.
+        }
+    }
+
     private fun resumeOrStart() {
         val player = mediaPlayer
         if (player != null && isPrepared) {
             try {
                 val vol = effectiveVolume
                 player.setVolume(vol, vol)
+                player.isLooping = loopEnabled
                 if (!player.isPlaying) {
                     player.start()
                 }
             } catch (_: IllegalStateException) {
-                playNextRandomTrack()
+                playSelectedOrNextTrack()
             }
         } else if (!isPreparing) {
-            playNextRandomTrack()
+            playSelectedOrNextTrack()
         }
     }
 
@@ -149,39 +218,76 @@ class BackgroundMusicPlayer(context: Context) {
         }
     }
 
-    private fun pickNextTrack(): Int {
-        val candidates = if (tracks.size > 1 && lastTrackResId != null) {
-            tracks.filter { it != lastTrackResId }
+    private fun resolveTrackToPlay(advancingAfterCompletion: Boolean): TrackSource {
+        // Custom user audio file
+        if (selectedTrackId == MusicTrackRegistry.TRACK_ID_CUSTOM && customTrackPath.isNotBlank()) {
+            val file = File(customTrackPath)
+            if (file.exists() && file.canRead() && file.length() > 0L) {
+                return TrackSource.CustomFile(file)
+            }
+        }
+
+        // Fixed bundled track chosen
+        val explicitTrack = MusicTrackRegistry.bundledOptionFor(selectedTrackId)
+        if (explicitTrack != null && explicitTrack.rawResId != null) {
+            if (!advancingAfterCompletion || loopEnabled) {
+                lastPlayedTrackId = explicitTrack.id
+                return TrackSource.Bundled(explicitTrack.id, explicitTrack.rawResId)
+            }
+            // Loop is OFF and the fixed track finished: advance to the next bundled track smoothly
+            val bundled = MusicTrackRegistry.BUNDLED_TRACKS
+            val currentIdx = bundled.indexOfFirst { it.id == (lastPlayedTrackId ?: explicitTrack.id) }
+            val next = bundled[(currentIdx + 1).coerceAtLeast(0) % bundled.size]
+            lastPlayedTrackId = next.id
+            return TrackSource.Bundled(next.id, next.rawResId!!)
+        }
+
+        // Random shuffle mode
+        val bundled = MusicTrackRegistry.BUNDLED_TRACKS
+        val candidates = if (bundled.size > 1 && lastPlayedTrackId != null) {
+            bundled.filter { it.id != lastPlayedTrackId }
         } else {
-            tracks
+            bundled
         }
         val selected = candidates.random()
-        lastTrackResId = selected
-        return selected
+        lastPlayedTrackId = selected.id
+        return TrackSource.Bundled(selected.id, selected.rawResId!!)
     }
 
-    private fun playNextRandomTrack() {
+    private fun playSelectedOrNextTrack(advancingAfterCompletion: Boolean = false) {
         if (isReleased || !shouldPlayMusic || !isResumed) return
         releasePlayer()
 
-        val trackResId = pickNextTrack()
+        val source = resolveTrackToPlay(advancingAfterCompletion)
         try {
-            val afd = appContext.resources.openRawResourceFd(trackResId) ?: return
             val player = MediaPlayer()
             isPreparing = true
             isPrepared = false
             mediaPlayer = player
 
-            afd.use { descriptor ->
-                player.setAudioAttributes(audioAttributes)
-                player.setDataSource(
-                    descriptor.fileDescriptor,
-                    descriptor.startOffset,
-                    descriptor.length
-                )
+            player.setAudioAttributes(audioAttributes)
+            when (source) {
+                is TrackSource.Bundled -> {
+                    val afd = appContext.resources.openRawResourceFd(source.rawResId) ?: run {
+                        releasePlayer()
+                        return
+                    }
+                    afd.use { descriptor ->
+                        player.setDataSource(
+                            descriptor.fileDescriptor,
+                            descriptor.startOffset,
+                            descriptor.length
+                        )
+                    }
+                }
+                is TrackSource.CustomFile -> {
+                    player.setDataSource(source.file.absolutePath)
+                }
             }
+
             val initialVolume = effectiveVolume
             player.setVolume(initialVolume, initialVolume)
+            player.isLooping = loopEnabled
             player.setOnPreparedListener { readyPlayer ->
                 if (mediaPlayer !== readyPlayer || isReleased) {
                     readyPlayer.release()
@@ -192,6 +298,7 @@ class BackgroundMusicPlayer(context: Context) {
                 val liveVol = effectiveVolume
                 try {
                     readyPlayer.setVolume(liveVol, liveVol)
+                    readyPlayer.isLooping = loopEnabled
                     if (shouldPlayMusic && isResumed) {
                         readyPlayer.start()
                     }
@@ -202,7 +309,7 @@ class BackgroundMusicPlayer(context: Context) {
             player.setOnCompletionListener { finishedPlayer ->
                 if (mediaPlayer !== finishedPlayer || isReleased) return@setOnCompletionListener
                 if (shouldPlayMusic && isResumed) {
-                    playNextRandomTrack()
+                    playSelectedOrNextTrack(advancingAfterCompletion = !loopEnabled)
                 } else {
                     releasePlayer()
                 }
@@ -210,6 +317,11 @@ class BackgroundMusicPlayer(context: Context) {
             player.setOnErrorListener { failedPlayer, _, _ ->
                 if (mediaPlayer === failedPlayer) {
                     releasePlayer()
+                    // If a custom file failed to decode, fall back cleanly to bundled track
+                    if (source is TrackSource.CustomFile && shouldPlayMusic && isResumed) {
+                        selectedTrackId = MusicTrackRegistry.TRACK_ID_RANDOM
+                        playSelectedOrNextTrack(advancingAfterCompletion = false)
+                    }
                 }
                 true
             }
@@ -238,6 +350,11 @@ class BackgroundMusicPlayer(context: Context) {
         }
     }
 
+    private sealed interface TrackSource {
+        data class Bundled(val id: String, @RawRes val rawResId: Int) : TrackSource
+        data class CustomFile(val file: File) : TrackSource
+    }
+
     private companion object {
         const val BGM_VOLUME_CEILING = 0.65f
     }
@@ -261,7 +378,6 @@ object GameSfxPlayer {
         try {
             val tone = ToneGenerator(AudioManager.STREAM_MUSIC, level.coerceIn(1, 100))
             tone.startTone(ToneGenerator.TONE_PROP_BEEP, 55)
-            // Release shortly after tone finishes on a lightweight daemon thread
             Thread {
                 try {
                     Thread.sleep(90L)
@@ -277,25 +393,41 @@ object GameSfxPlayer {
 }
 
 /**
- * Attaches random background music playback to the active Compose lifecycle and mixer settings.
+ * Attaches background music playback to the active Compose lifecycle, mixer settings,
+ * selected track, custom audio file, and loop mode.
  */
 @Composable
 fun BindBackgroundMusic(
     soundEnabled: Boolean,
     masterVolume: Float = 1.0f,
     musicEnabled: Boolean = true,
-    musicVolume: Float = 0.7f
+    musicVolume: Float = 0.7f,
+    selectedTrackId: String = MusicTrackRegistry.TRACK_ID_RANDOM,
+    customTrackPath: String = "",
+    loopEnabled: Boolean = false
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val musicPlayer = remember(context) { BackgroundMusicPlayer(context) }
 
-    LaunchedEffect(musicPlayer, soundEnabled, masterVolume, musicEnabled, musicVolume) {
+    LaunchedEffect(
+        musicPlayer,
+        soundEnabled,
+        masterVolume,
+        musicEnabled,
+        musicVolume,
+        selectedTrackId,
+        customTrackPath,
+        loopEnabled
+    ) {
         musicPlayer.setAudioSettings(
             soundEnabled = soundEnabled,
             masterVolume = masterVolume,
             musicEnabled = musicEnabled,
-            musicVolume = musicVolume
+            musicVolume = musicVolume,
+            selectedTrackId = selectedTrackId,
+            customTrackPath = customTrackPath,
+            loopEnabled = loopEnabled
         )
     }
 
