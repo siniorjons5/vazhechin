@@ -57,10 +57,13 @@
     <string name="special_word_title">کلمه ویژه (صعود)</string>
     <string name="bonus_word_title">کلمه بونوس</string>
     <string name="mystery_word_hidden">نهفته</string>
+    <string name="mystery_word_locked">رمز نهفته</string>
+    <string name="mystery_bonus_locked">بونوس نهفته</string>
     <string name="found_words_ribbon_title">کلمات پیدا شده</string>
     <string name="word_badge_special">ویژه</string>
     <string name="word_badge_bonus">بونوس</string>
     <string name="word_badge_regular">عادی</string>
+    <string name="hint_clue_prefix">راهنما</string>
     <string name="next_stage_button">صعود به مرحله بعد</string>
     <string name="hint_button_label">راهنما</string>
     <string name="hint_button_description">آشکارسازی یک حرف از کلمه ویژه</string>

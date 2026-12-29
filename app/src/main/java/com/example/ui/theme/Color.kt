@@ -59,6 +59,8 @@ val LapisDeep = Color(0xFF063561)
 val LapisMid = Color(0xFF0D4E83)
 val LapisLight = Color(0xFF1A6CA8)
 val LapisBorderDark = Color(0xFF031F3B)
+val ObjectiveLapisTop = Color(0xFF023E6E)
+val ObjectiveLapisBottom = Color(0xFF052E56)
 
 val TurquoiseGlow = Color(0xFF39E6E2)
 val TurquoiseDeep = Color(0xFF0A6670)

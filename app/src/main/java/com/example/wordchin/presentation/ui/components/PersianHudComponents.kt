@@ -382,41 +382,81 @@ fun OrnateCircleSpriteButton(
 }
 
 /**
- * Symmetrical lapis-and-gold Persian plaque displaying the stage number centered inside.
+ * Symmetrical lapis-and-gold Persian plaque displaying the stage number centered inside
+ * and an optional bottom badge (e.g. ∞ for infinite mode).
  */
 @Composable
 fun OrnateStageCrest(
     stageLabel: String,
-    subBadgeText: String = "",
+    subBadgeText: String = "∞",
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
-            .widthIn(min = 128.dp, max = 162.dp)
-            .height(58.dp),
+            .widthIn(min = 112.dp, max = 152.dp)
+            .height(62.dp),
         contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(id = R.drawable.ui_stage_plaque),
+            painter = painterResource(id = R.drawable.ui_stage_crest_v2),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
 
-        Text(
-            text = stageLabel,
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp,
-                lineHeight = 16.sp,
-                platformStyle = androidx.compose.ui.text.PlatformTextStyle(
-                    includeFontPadding = false
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 2.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(top = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = stageLabel,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.5.sp,
+                        lineHeight = 15.sp,
+                        platformStyle = androidx.compose.ui.text.PlatformTextStyle(
+                            includeFontPadding = false
+                        )
+                    ),
+                    color = GoldHighlight,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
-            ),
-            color = GoldHighlight,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        )
+            }
+
+            if (subBadgeText.isNotEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .height(17.dp)
+                        .padding(bottom = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = subBadgeText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Black,
+                            fontSize = if (subBadgeText == "∞") 13.sp else 9.sp,
+                            lineHeight = 13.sp,
+                            platformStyle = androidx.compose.ui.text.PlatformTextStyle(
+                                includeFontPadding = false
+                            )
+                        ),
+                        color = GoldHighlight,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
     }
 }

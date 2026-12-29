@@ -387,8 +387,8 @@ fun WordchinGameScreen(
                             contentAlignment = Alignment.TopCenter
                         ) {
                             val minViewportHeight = maxHeight
-                            val centeredTopGap = ((minViewportHeight - 470.dp) * 0.38f).coerceIn(14.dp, 88.dp)
-                            val centeredBottomGap = ((minViewportHeight - 470.dp) * 0.34f).coerceIn(12.dp, 76.dp)
+                            val centeredTopGap = ((minViewportHeight - 520.dp) * 0.34f).coerceIn(10.dp, 68.dp)
+                            val centeredBottomGap = ((minViewportHeight - 520.dp) * 0.30f).coerceIn(8.dp, 58.dp)
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -398,15 +398,16 @@ fun WordchinGameScreen(
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                // TOP GROUP: Clean Hamburger Header + Compact Single-Row Found Words Panel
+                                // TOP GROUP: Ornate 3-button Header + Unified Objective & Found Words Card
                                 Column(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    // 1. Top Ornate Header Bar (Hamburger Menu | Centered Stage Plaque | Animated Coin Pill)
+                                    // 1. Top Ornate Header Bar (Menu/Settings/Sound | Stage Plaque | Coin Pill)
                                     OrnateGameplayHeader(
                                         stageNumber = uiState.currentStageNumber,
+                                        gameMode = uiState.gameMode,
                                         coins = uiState.totalScore,
                                         coinBurstToken = uiState.coinBurstToken,
                                         lastCoinsEarned = uiState.lastCoinsEarned,
@@ -431,7 +432,7 @@ fun WordchinGameScreen(
                                         )
                                     }
 
-                                    // 2. Clean Found Words Panel (compact single scrollable row, draggable in edit mode)
+                                    // 2. Unified Objective Board + Found Words + In-Card Hint Clues
                                     val isFirstStage = uiState.currentStageNumber == 1L
                                     DraggableLayoutItem(
                                         label = "found",
@@ -460,23 +461,10 @@ fun WordchinGameScreen(
                                             isNightMode = isNightMode,
                                             canGoPreviousStage = uiState.canGoPreviousStage,
                                             foundWordsBoxOpacity = uiState.foundWordsBoxOpacity,
+                                            revealedClues = uiState.revealedClues,
+                                            revealedSecondClues = uiState.revealedSecondClues,
                                             onPreviousStage = { viewModel.onEvent(GameUiEvent.PreviousStageTapped) },
                                             onNextStage = { viewModel.onEvent(GameUiEvent.NextStageTapped) }
-                                        )
-                                    }
-
-                                    // 2.5 Sequential RTL Clues revealed from special_words_clean.json
-                                    AnimatedVisibility(
-                                        visible = uiState.revealedClues.isNotEmpty() || uiState.revealedSecondClues.isNotEmpty(),
-                                        enter = fadeIn(animationSpec = tween(260)),
-                                        exit = fadeOut(animationSpec = tween(200))
-                                    ) {
-                                        OrnateCluesStrip(
-                                            primaryClues = uiState.revealedClues,
-                                            primaryTotalClues = uiState.specialWordClues.size,
-                                            secondaryClues = uiState.revealedSecondClues,
-                                            secondaryTotalClues = uiState.secondSpecialWordClues.size,
-                                            isNightMode = isNightMode
                                         )
                                     }
                                 }
@@ -684,6 +672,7 @@ fun WordchinGameScreen(
 @Composable
 private fun OrnateGameplayHeader(
     stageNumber: Long,
+    gameMode: GameMode,
     coins: Long,
     coinBurstToken: Long,
     lastCoinsEarned: Long,
@@ -697,62 +686,43 @@ private fun OrnateGameplayHeader(
     onFoundWordsOpacityChange: (Float) -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val modeSubBadge = when (gameMode) {
+        GameMode.INFINITE -> "∞"
+        GameMode.TIMED -> "زمان"
+        GameMode.DUEL -> "دوئل"
+    }
 
-    // Explicit LTR layout keeps 3-line Menu on left, Stage plaque EXACTLY centered, Coin Pill on right
+    // Explicit LTR layout keeps [Menu, Settings, Sound] on left, Stage Crest centered, Coin Pill on right
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height(64.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Left: 3-line Hamburger Menu button (houses Settings, Volume, Home & live Opacity slider)
-            Box(
-                modifier = Modifier.align(Alignment.CenterStart)
+            // Left: 3 circular teal-and-gold sprite buttons (Menu | Settings | Sound)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((-8).dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("hamburger_menu_button")
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = true, radius = 24.dp),
-                            onClick = { menuExpanded = true }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .shadow(4.dp, CircleShape, ambientColor = WalnutDark)
-                            .background(
-                                Brush.verticalGradient(listOf(LapisMid, LapisDeep)),
-                                CircleShape
-                            )
-                            .border(
-                                width = 2.dp,
-                                brush = Brush.verticalGradient(listOf(GoldHighlight, GoldRich, GoldShadow)),
-                                shape = CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Menu,
-                            contentDescription = "منو",
-                            tint = GoldHighlight,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                }
+                Box {
+                    OrnateCircleSpriteButton(
+                        drawableRes = R.drawable.ui_btn_menu_teal,
+                        contentDescription = "منو",
+                        onClick = { menuExpanded = true },
+                        visualSize = 36.dp,
+                        tag = "hamburger_menu_button"
+                    )
 
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                    modifier = Modifier
-                        .width(248.dp)
-                        .background(ParchmentInner)
-                        .border(1.5.dp, GoldRich, RoundedCornerShape(12.dp))
-                ) {
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                        modifier = Modifier
+                            .width(248.dp)
+                            .background(ParchmentInner)
+                            .border(1.5.dp, GoldRich, RoundedCornerShape(12.dp))
+                    ) {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                         DropdownMenuItem(
                             text = {
@@ -900,15 +870,35 @@ private fun OrnateGameplayHeader(
                         }
                     }
                 }
+                }
+
+                OrnateCircleSpriteButton(
+                    drawableRes = R.drawable.ui_btn_settings_teal,
+                    contentDescription = stringResource(R.string.settings_button_description),
+                    onClick = onOpenSettings,
+                    visualSize = 36.dp,
+                    tag = "header_settings_button"
+                )
+
+                OrnateCircleSpriteButton(
+                    drawableRes = R.drawable.ui_btn_sound_teal,
+                    contentDescription = stringResource(
+                        if (soundEnabled) R.string.sound_button_on_description else R.string.sound_button_off_description
+                    ),
+                    onClick = onOpenSoundSettings,
+                    visualSize = 36.dp,
+                    isMuted = !soundEnabled,
+                    tag = "header_sound_button"
+                )
             }
 
-            // Exact Center: Ornate Blue & Gold Stage Plaque
+            // Center: Ornate Blue & Gold Stage Crest with bottom mode sub-badge (∞)
             OrnateStageCrest(
                 stageLabel = stringResource(
                     R.string.stage_label_format,
                     PersianDigits.format(stageNumber)
                 ),
-                modifier = Modifier.align(Alignment.Center)
+                subBadgeText = modeSubBadge
             )
 
             // Right: Live Coin Pill with flying-coin sparkle burst
@@ -916,9 +906,7 @@ private fun OrnateGameplayHeader(
                 coins = coins,
                 coinBurstToken = coinBurstToken,
                 lastCoinsEarned = lastCoinsEarned,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .testTag("score_display")
+                modifier = Modifier.testTag("score_display")
             )
         }
     }
@@ -1225,7 +1213,7 @@ private fun OrnateStopwatchBadge(
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.ui_stopwatch),
+                painter = painterResource(id = R.drawable.ui_stopwatch_ornate),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
@@ -1327,100 +1315,6 @@ private fun OrnateHintSpriteButton(
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize()
         )
-    }
-}
-
-@Composable
-private fun OrnateCluesStrip(
-    primaryClues: List<String>,
-    primaryTotalClues: Int,
-    secondaryClues: List<String>,
-    secondaryTotalClues: Int,
-    isNightMode: Boolean
-) {
-    val bgColor = if (isNightMode) NightRestBannerBg.copy(alpha = 0.94f) else DayRestBannerBg.copy(alpha = 0.95f)
-    val borderColor = if (isNightMode) NightCardBorder else GoldRich.copy(alpha = 0.72f)
-    val labelColor = if (isNightMode) GoldHighlight else LapisDeep
-    val textColor = if (isNightMode) NightTextPrimary else InkDarkBrown
-    val chipBg = if (isNightMode) LapisMid.copy(alpha = 0.55f) else GoldHighlight.copy(alpha = 0.22f)
-
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("clues_strip")
-                .clip(RoundedCornerShape(14.dp))
-                .background(bgColor)
-                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (primaryClues.isNotEmpty()) {
-                ClueRowLine(
-                    title = "سرنخ‌ها (${PersianDigits.format(primaryClues.size)}/${PersianDigits.format(primaryTotalClues.coerceAtLeast(primaryClues.size))}):",
-                    clues = primaryClues,
-                    labelColor = labelColor,
-                    textColor = textColor,
-                    chipBg = chipBg,
-                    borderColor = borderColor
-                )
-            }
-            if (secondaryClues.isNotEmpty()) {
-                ClueRowLine(
-                    title = "سرنخ دوم (${PersianDigits.format(secondaryClues.size)}/${PersianDigits.format(secondaryTotalClues.coerceAtLeast(secondaryClues.size))}):",
-                    clues = secondaryClues,
-                    labelColor = labelColor,
-                    textColor = textColor,
-                    chipBg = chipBg,
-                    borderColor = borderColor
-                )
-            }
-        }
-    }
-}
-
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-@Composable
-private fun ClueRowLine(
-    title: String,
-    clues: List<String>,
-    labelColor: Color,
-    textColor: Color,
-    chipBg: Color,
-    borderColor: Color
-) {
-    androidx.compose.foundation.layout.FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp
-            ),
-            color = labelColor,
-            modifier = Modifier.align(Alignment.CenterVertically)
-        )
-        clues.forEachIndexed { index, clue ->
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(chipBg)
-                    .border(0.8.dp, borderColor.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    text = "${PersianDigits.format(index + 1)}. $clue",
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp
-                    ),
-                    color = textColor
-                )
-            }
-        }
     }
 }
 
