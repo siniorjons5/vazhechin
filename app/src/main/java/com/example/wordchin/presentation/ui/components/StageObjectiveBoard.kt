@@ -5,17 +5,15 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -92,7 +89,6 @@ import com.example.wordchin.domain.model.WordRole
  * - Until the special word is found, displays the Previous Stage button (when stage > 1).
  *   Once the special word is found, swaps cleanly to the Next Stage button ("صعود به مرحله بعد").
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StageObjectiveBoard(
     specialWordText: String,
@@ -368,12 +364,11 @@ fun StageObjectiveBoard(
                         )
                     }
 
-                    // Found Regular Words + Revealed Hints/Clues INSIDE this same section
+                    // Found Regular Words + Revealed Hints/Clues in ONE horizontally scrollable row
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 42.dp, max = 88.dp)
-                            .verticalScroll(rememberScrollState())
+                            .height(38.dp)
                             .testTag("found_words_row"),
                         contentAlignment = Alignment.Center
                     ) {
@@ -393,10 +388,12 @@ fun StageObjectiveBoard(
                                 maxLines = 1
                             )
                         } else {
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            Row(
+                                modifier = Modifier
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(horizontal = 2.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 // 1. Hint Clues & Revealed Letters inside "کلمات پیدا شده"
                                 revealedClues.forEachIndexed { idx, clue ->

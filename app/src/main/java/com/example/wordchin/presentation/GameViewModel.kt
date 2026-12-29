@@ -1575,12 +1575,17 @@ class GameViewModel(
             countVisibleLength(stage.specialWord) != expectedLength &&
             masterDictionary.getAllWords().any { countVisibleLength(it) == expectedLength }
         val hasCountMismatch = !stage.isCompleted && specialRows.size != expectedSpecialCount && expectedSpecialCount == 2
+        val hasMissingBonusOnFreshStage = !stage.isCompleted &&
+            stage.bonusWord.isEmpty() &&
+            stageWords.none { it.isDiscovered } &&
+            masterDictionary.size() >= 3
 
         if (
             letterItems.size > StageGenerationEngine.MAX_WHEEL_SLOTS ||
             uniqueLetterCount > StageGenerationEngine.MAX_WHEEL_SLOTS ||
             hasLengthMismatch ||
-            hasCountMismatch
+            hasCountMismatch ||
+            hasMissingBonusOnFreshStage
         ) {
             withContext(Dispatchers.IO) {
                 lifecycleManager.returnActiveWordsToAvailable(stage.id)

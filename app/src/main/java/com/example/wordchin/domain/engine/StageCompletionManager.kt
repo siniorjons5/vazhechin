@@ -56,8 +56,24 @@ class StageCompletionManager(
             return WordDiscoveryInStageResult.PreviouslyDiscovered(cleanWord)
         }
 
-        // Calculate safe reward based on word role and stage number
-        val reward = rewardPolicy.calculateWordReward(stage.stageNumber, stageWord.wordRole)
+        val isSpecial = stageWord.wordRole == WordRole.SPECIAL
+        val completesStageNow = if (isSpecial) {
+            val otherSpecialsUndiscovered = stageRepository.getStageWords(stageId)
+                .any { it.wordRole == WordRole.SPECIAL && it.normalizedWord != cleanWord && !it.isDiscovered }
+            !otherSpecialsUndiscovered
+        } else {
+            false
+        }
+
+        // Calculate safe reward:
+        // - REGULAR = 1 coin
+        // - BONUS = 3 coins
+        // - Stage completion (final SPECIAL word) = tiered 10 / 15 / 20... coins
+        val reward = if (isSpecial) {
+            if (completesStageNow) rewardPolicy.calculateStageCompletionReward(stage.stageNumber) else 0L
+        } else {
+            rewardPolicy.calculateWordReward(stage.stageNumber, stageWord.wordRole)
+        }
 
         // Update word discovery status
         stageRepository.markWordDiscovered(stageId, cleanWord, reward)
@@ -67,17 +83,8 @@ class StageCompletionManager(
         // Mark discovered in persistent vocabulary lifecycle
         lifecycleManager.markWordsDiscovered(listOf(cleanWord))
 
-        val isSpecial = stageWord.wordRole == WordRole.SPECIAL
-        val isStageNowCompleted = if (isSpecial) {
-            val allSpecialWords = stageRepository.getStageWords(stageId)
-                .filter { it.wordRole == WordRole.SPECIAL }
-            val allFound = allSpecialWords.isNotEmpty() && allSpecialWords.all { it.isDiscovered }
-            if (allFound) {
-                completeStage(stageId, newStageScore)
-            }
-            allFound
-        } else {
-            false
+        if (completesStageNow) {
+            completeStage(stageId, newStageScore)
         }
 
         return WordDiscoveryInStageResult.WordDiscovered(
@@ -86,7 +93,7 @@ class StageCompletionManager(
             rewardAwarded = reward,
             totalStageScore = newStageScore,
             isSpecialWord = isSpecial,
-            isStageNowCompleted = isStageNowCompleted
+            isStageNowCompleted = completesStageNow
         )
     }
 

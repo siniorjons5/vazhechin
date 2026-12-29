@@ -302,22 +302,20 @@ class StageGenerationEngine(
                 combinedUniqueChars.addAll(extractUniqueVisibleChars(chosenPendingWord))
             }
 
-            // 3. Draw a random Bonus Word; keep ONLY if union with Special(s) <= 8 & NEVER from user pending bank
+            // 3. Draw a random Bonus Word; filter fitting candidates FIRST so stages reliably get a Bonus word
+            //    while keeping union with Special(s) <= MAX_WHEEL_SLOTS & strictly excluding user pending words
             val bonusPool = eligibleWords.filter {
                 it != candidateSpecialWord &&
                     it != candidateSecondSpecialWord &&
                     it != chosenPendingWord &&
                     !allPendingWordsSet.contains(it)
             }
-            val drawnBonusWord = if (bonusPool.isNotEmpty()) {
-                bonusPool[random.nextInt(bonusPool.size)]
-            } else {
-                ""
+            val fittingBonusPool = bonusPool.filter { candidate ->
+                val bonusUniqueChars = uniqueCharCache[candidate].orEmpty()
+                (combinedUniqueChars + bonusUniqueChars).size <= MAX_WHEEL_SLOTS
             }
-            val candidateBonusWord = if (drawnBonusWord.isNotEmpty() && !allPendingWordsSet.contains(drawnBonusWord)) {
-                val bonusUniqueChars = uniqueCharCache[drawnBonusWord].orEmpty()
-                val unionSize = (combinedUniqueChars + bonusUniqueChars).size
-                if (unionSize <= MAX_WHEEL_SLOTS) drawnBonusWord else ""
+            val candidateBonusWord = if (fittingBonusPool.isNotEmpty()) {
+                fittingBonusPool[random.nextInt(fittingBonusPool.size)]
             } else {
                 ""
             }
@@ -392,14 +390,24 @@ class StageGenerationEngine(
                 continue
             }
 
-            val verifiedBonusWord = if (
+            val pendingSet = constructiblePendingWords.toSet()
+            val verifiedBonusWord = when {
                 candidateBonusWord.isNotEmpty() &&
-                !allPendingWordsSet.contains(candidateBonusWord) &&
-                allConstructible.contains(candidateBonusWord)
-            ) {
-                candidateBonusWord
-            } else {
-                ""
+                    !allPendingWordsSet.contains(candidateBonusWord) &&
+                    allConstructible.contains(candidateBonusWord) -> candidateBonusWord
+                else -> {
+                    val fallbackBonusCandidates = foundConstructible.filter { word ->
+                        word != candidateSpecialWord &&
+                            (verifiedSecondSpecial.isEmpty() || word != verifiedSecondSpecial) &&
+                            !allPendingWordsSet.contains(word) &&
+                            !pendingSet.contains(word)
+                    }
+                    if (fallbackBonusCandidates.isNotEmpty()) {
+                        fallbackBonusCandidates[random.nextInt(fallbackBonusCandidates.size)]
+                    } else {
+                        ""
+                    }
+                }
             }
 
             val regularWords = allConstructible.filter {

@@ -181,44 +181,93 @@ class InfiniteStageSystemTest {
         )
     }
 
-    // 1. محاسبه پاداش مرحله ۱
+    // 1. محاسبه پاداش مرحله ۱ تا ۱۰ (هر کلمه عادی ۱ سکه و پاداش مرحله ۱۰ سکه)
     @Test
     fun testRewardCalculationStage1() {
         val stageNumber = 1L
         assertEquals(1L, rewardPolicy.calculateBaseReward(stageNumber))
         assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
-        assertEquals(2L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
-        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.SPECIAL))
+        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
+        assertEquals(10L, rewardPolicy.calculateStageCompletionReward(stageNumber))
+        assertEquals(10L, rewardPolicy.calculateStageCompletionReward(10L))
     }
 
-    // 2. محاسبه پاداش مرحله ۶
+    // 2. محاسبه پاداش ده مرحله دوم (۱۱ تا ۲۰ -> ۱۵ سکه، ۲۱ تا ۳۰ -> ۲۰ سکه)
     @Test
     fun testRewardCalculationStage6() {
         val stageNumber = 6L
-        assertEquals(6L, rewardPolicy.calculateBaseReward(stageNumber))
-        assertEquals(6L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
-        assertEquals(12L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
-        assertEquals(18L, rewardPolicy.calculateWordReward(stageNumber, WordRole.SPECIAL))
+        assertEquals(1L, rewardPolicy.calculateBaseReward(stageNumber))
+        assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
+        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
+        assertEquals(10L, rewardPolicy.calculateStageCompletionReward(stageNumber))
+        assertEquals(15L, rewardPolicy.calculateStageCompletionReward(11L))
+        assertEquals(15L, rewardPolicy.calculateStageCompletionReward(20L))
+        assertEquals(20L, rewardPolicy.calculateStageCompletionReward(21L))
     }
 
-    // 3. محاسبه پاداش مرحله ۵۰
+    // 3. محاسبه پاداش مرحله ۵۰ (کلمه عادی ۱ سکه، پاداش اتمام مرحله ۳۰ سکه)
     @Test
     fun testRewardCalculationStage50() {
         val stageNumber = 50L
-        assertEquals(50L, rewardPolicy.calculateBaseReward(stageNumber))
-        assertEquals(50L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
-        assertEquals(100L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
-        assertEquals(150L, rewardPolicy.calculateWordReward(stageNumber, WordRole.SPECIAL))
+        assertEquals(1L, rewardPolicy.calculateBaseReward(stageNumber))
+        assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
+        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
+        assertEquals(30L, rewardPolicy.calculateStageCompletionReward(stageNumber))
     }
 
-    // 4. محاسبه پاداش مرحله ۱۰۰۰
+    // 4. محاسبه پاداش مرحله ۱۰۰۰ (کلمه عادی ۱ سکه، پاداش اتمام مرحله ۵۰۵ سکه)
     @Test
     fun testRewardCalculationStage1000() {
         val stageNumber = 1000L
-        assertEquals(1000L, rewardPolicy.calculateBaseReward(stageNumber))
-        assertEquals(1000L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
-        assertEquals(2000L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
-        assertEquals(3000L, rewardPolicy.calculateWordReward(stageNumber, WordRole.SPECIAL))
+        assertEquals(1L, rewardPolicy.calculateBaseReward(stageNumber))
+        assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
+        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
+        assertEquals(505L, rewardPolicy.calculateStageCompletionReward(stageNumber))
+    }
+
+    // 4b. پاداش اتمام مرحله دوکلمه‌ای (۵۱+) فقط یک بار هنگام کشف آخرین کلمه ویژه پرداخت می‌شود
+    @Test
+    fun testDualSpecialStageAwardsCompletionRewardOnlyOnce() = runBlocking {
+        val stageId = stageRepository.saveStageWithWords(
+            StageEntity(
+                stageNumber = 51L,
+                lettersRaw = "ابردت",
+                specialWord = "ابرد",
+                bonusWord = "تبر",
+                totalConstructibleWordsCount = 4
+            ),
+            listOf(
+                StageWordEntity(stageId = 0L, normalizedWord = "ابرد", wordRole = WordRole.SPECIAL),
+                StageWordEntity(stageId = 0L, normalizedWord = "تبد", wordRole = WordRole.SPECIAL),
+                StageWordEntity(stageId = 0L, normalizedWord = "تبر", wordRole = WordRole.BONUS),
+                StageWordEntity(stageId = 0L, normalizedWord = "در", wordRole = WordRole.REGULAR)
+            )
+        )
+
+        val regRes = completionManager.processWordDiscovery(stageId, "در") as WordDiscoveryInStageResult.WordDiscovered
+        assertEquals(1L, regRes.rewardAwarded)
+
+        val firstSpecial = completionManager.processWordDiscovery(stageId, "ابرد") as WordDiscoveryInStageResult.WordDiscovered
+        assertEquals(0L, firstSpecial.rewardAwarded)
+        assertFalse(firstSpecial.isStageNowCompleted)
+
+        val secondSpecial = completionManager.processWordDiscovery(stageId, "تبد") as WordDiscoveryInStageResult.WordDiscovered
+        assertEquals(35L, secondSpecial.rewardAwarded) // Stage 51 tier = 10 + 5*5 = 35
+        assertTrue(secondSpecial.isStageNowCompleted)
+        assertEquals(36L, stageRepository.getStage(stageId)!!.scoreEarned)
+    }
+
+    // 4c. اطمینان از وجود کلمه بونوس در مراحل تولیدشده
+    @Test
+    fun testBonusWordReliablyGeneratedAcrossMultipleStages() = runBlocking {
+        for (stageNum in 1L..5L) {
+            val res = stageEngine.generateStage(stageNum) as StageGenerationResult.Success
+            assertTrue(
+                "Stage $stageNum should include a bonus word",
+                res.bonusWord.isNotEmpty()
+            )
+            assertNotEquals(res.specialWord, res.bonusWord)
+        }
     }
 
     // 5. افزایش صحیح شماره مرحله
