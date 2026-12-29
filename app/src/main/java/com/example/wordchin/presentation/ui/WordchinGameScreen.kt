@@ -997,52 +997,29 @@ private fun OrnateWordInputBar(
     val checkSprite = if (isErrorFlash) R.drawable.ui_btn_check_red else R.drawable.ui_btn_check_teal
     val backSprite = if (isErrorFlash) R.drawable.ui_btn_back_red else R.drawable.ui_btn_back_gold
 
-    // Natural 3-part sliceable parchment bar with proper proportions (no skinny stretching!)
+    // Seamless full ornate parchment bar at its natural 1000x160 (~6.25:1) proportions
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 390.dp)
-                .height(62.dp)
+                .height(60.dp)
                 .graphicsLayer { translationX = shakeOffsetX.value },
             contentAlignment = Alignment.Center
         ) {
-            // 3-piece seamless ornate parchment frame (left cap + overlapped mid + right cap)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((-2).dp)
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.ui_input_bar_left),
-                    contentDescription = null,
-                    contentScale = ContentScale.FillHeight,
-                    modifier = Modifier.height(54.dp)
-                )
-                Image(
-                    painter = painterResource(id = R.drawable.ui_input_bar_mid),
-                    contentDescription = null,
-                    contentScale = ContentScale.FillBounds,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(54.dp)
-                )
-                Image(
-                    painter = painterResource(id = R.drawable.ui_input_bar_right),
-                    contentDescription = null,
-                    contentScale = ContentScale.FillHeight,
-                    modifier = Modifier.height(54.dp)
-                )
-            }
+            Image(
+                painter = painterResource(id = R.drawable.ui_input_bar_full),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.fillMaxSize()
+            )
 
-            // Assembled word in embossed gold typography
+            // Assembled word strictly centered between the erase icon and confirm medallion
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 66.dp),
+                        .padding(start = 84.dp, end = 78.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     if (selectedWord.isEmpty()) {
@@ -1051,9 +1028,9 @@ private fun OrnateWordInputBar(
                                 text = stringResource(R.string.tap_letters_hint),
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontWeight = FontWeight.Medium,
-                                    fontSize = 13.sp
+                                    fontSize = 12.5.sp
                                 ),
-                                color = InkWarmMuted.copy(alpha = 0.7f),
+                                color = InkWarmMuted.copy(alpha = 0.78f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag("selected_word_display")
@@ -1072,7 +1049,7 @@ private fun OrnateWordInputBar(
                                 fontFamily = MaterialTheme.typography.headlineMedium.fontFamily,
                                 fontWeight = FontWeight.Black,
                                 fontSize = if (selectedWord.length > 7) 20.sp else 25.sp,
-                                brush = Brush.verticalGradient(listOf(GoldBright, GoldRich, WalnutDark))
+                                brush = Brush.verticalGradient(listOf(GoldShadow, WalnutDark, InkDarkBrown))
                             ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1082,11 +1059,11 @@ private fun OrnateWordInputBar(
                 }
             }
 
-            // Left button: ornate gold/red Backspace-X sprite (tap = backspace, long-press = clear)
+            // Left button: ornate gold/red Backspace-X sprite cleanly inside left parchment pocket
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .padding(start = 18.dp)
+                    .padding(start = 34.dp)
                     .size(48.dp)
                     .testTag("clear_button")
                     .semantics { contentDescription = backspaceDesc }
@@ -1105,17 +1082,17 @@ private fun OrnateWordInputBar(
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(width = 38.dp, height = 26.dp)
+                        .size(width = 36.dp, height = 24.dp)
                         .alpha(if (canClearOrBackspace || isErrorFlash) 1f else 0.55f)
                 )
             }
 
-            // Right button: ornate teal/red Checkmark medallion (turns RED briefly on duplicate/invalid!)
+            // Right button: ornate teal/red Checkmark medallion cleanly inside right parchment pocket
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 10.dp)
-                    .size(54.dp)
+                    .padding(end = 28.dp)
+                    .size(48.dp)
                     .testTag("confirm_button")
                     .semantics { contentDescription = confirmDesc }
                     .clip(CircleShape)
@@ -1132,7 +1109,7 @@ private fun OrnateWordInputBar(
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .size(48.dp)
+                        .size(44.dp)
                         .alpha(if (canSubmit || isErrorFlash) 1f else 0.72f)
                 )
             }
