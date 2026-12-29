@@ -137,6 +137,7 @@ class GameViewModel(
     private var eyeRestTimerJob: Job? = null
     private var eyeRestDismissJob: Job? = null
     private var feedbackDismissJob: Job? = null
+    private var transitionProgressJob: Job? = null
     private var activePlaySecondsForEyeRest: Int = 0
 
     init {
@@ -317,7 +318,7 @@ class GameViewModel(
             }
             is GameUiEvent.NextStageTapped, is GameUiEvent.NextLevelTapped -> {
                 val nextStage = _uiState.value.currentStageNumber + 1L
-                goToStage(nextStage)
+                goToStage(nextStage, showTransitionScreen = true)
             }
             is GameUiEvent.PreviousStageTapped -> {
                 goToPreviousStage()
@@ -1346,18 +1347,104 @@ class GameViewModel(
         }
     }
 
-    private fun goToStage(stageNumber: Long, feedback: FeedbackBanner? = null) {
+    private fun goToStage(
+        stageNumber: Long,
+        feedback: FeedbackBanner? = null,
+        showTransitionScreen: Boolean = false
+    ) {
         if (stageNumber < 1L) return
         stopTimer()
+        val fromStage = _uiState.value.currentStageNumber.coerceAtLeast(1L)
+        if (showTransitionScreen) {
+            beginStageTransition(fromStage = fromStage, targetStage = stageNumber)
+        }
         viewModelScope.launch {
             val existing = withContext(Dispatchers.IO) {
                 stageRepository.getStageByNumber(stageNumber)
             }
             if (existing != null) {
+                if (showTransitionScreen) {
+                    val existingLetters = LetterItem.fromString(existing.lettersRaw).map { it.char }
+                    completeStageTransitionAnimation(existingLetters)
+                }
                 resumeExistingStage(existing, initialFeedback = feedback)
             } else {
-                loadOrGenerateStage(stageNumber, initialFeedback = feedback)
+                loadOrGenerateStage(
+                    stageNumber = stageNumber,
+                    initialFeedback = feedback,
+                    showTransitionScreen = showTransitionScreen
+                )
             }
+        }
+    }
+
+    private fun beginStageTransition(fromStage: Long, targetStage: Long) {
+        transitionProgressJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isLoadingStage = true,
+                isStageTransitionActive = true,
+                transitionFromStageNumber = fromStage,
+                transitionTargetStageNumber = targetStage,
+                transitionProgressPercent = 8,
+                transitionPreviewLetters = emptyList(),
+                loadingMessage = "در حال ساخت مرحله $targetStage..."
+            )
+        }
+        if (appContext == null) return
+        transitionProgressJob = viewModelScope.launch {
+            val steps = listOf(18, 30, 44, 58, 70, 80, 88, 92)
+            for (pct in steps) {
+                delay(150L)
+                _uiState.update { state ->
+                    if (state.isStageTransitionActive && state.transitionProgressPercent < pct) {
+                        state.copy(transitionProgressPercent = pct)
+                    } else {
+                        state
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun completeStageTransitionAnimation(letters: List<Char>) {
+        // Ensure smooth visual progression up to 92% then sparkling 100% completion
+        transitionProgressJob?.cancel()
+        val currentPct = _uiState.value.transitionProgressPercent
+        val ramp = buildList {
+            if (currentPct < 45) add(45)
+            if (currentPct < 70) add(70)
+            if (currentPct < 88) add(88)
+            add(94)
+            add(100)
+        }
+        _uiState.update {
+            it.copy(
+                transitionPreviewLetters = letters.take(8)
+            )
+        }
+        for (pct in ramp) {
+            _uiState.update { state ->
+                if (state.isStageTransitionActive) {
+                    state.copy(transitionProgressPercent = maxOf(state.transitionProgressPercent, pct))
+                } else {
+                    state
+                }
+            }
+            if (appContext != null) {
+                delay(if (pct == 100) 320L else 140L)
+            }
+        }
+    }
+
+    private fun cancelStageTransition() {
+        transitionProgressJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isStageTransitionActive = false,
+                transitionProgressPercent = 0,
+                transitionPreviewLetters = emptyList()
+            )
         }
     }
 
@@ -1639,9 +1726,13 @@ class GameViewModel(
             StageGenerationEngine.maxHintsForStage(stage.stageNumber)
         }
 
+        transitionProgressJob?.cancel()
         _uiState.update {
             it.copy(
                 isLoadingStage = false,
+                isStageTransitionActive = false,
+                transitionProgressPercent = 0,
+                transitionPreviewLetters = emptyList(),
                 currentStageNumber = stage.stageNumber,
                 stageBaseReward = rewardPolicy.calculateBaseReward(stage.stageNumber),
                 skipWordCostCoins = calculateSkipWordCost(stage.stageNumber),
@@ -1693,7 +1784,8 @@ class GameViewModel(
         excludedSpecialWords: Set<String> = emptySet(),
         strictTargetLength: Boolean = false,
         markRedHintSwapUsed: Boolean = false,
-        onFailureFallbackToPrevious: Boolean = false
+        onFailureFallbackToPrevious: Boolean = false,
+        showTransitionScreen: Boolean = false
     ) {
         stopTimer()
         val maxHints = StageGenerationEngine.maxHintsForStage(stageNumber)
@@ -1702,6 +1794,7 @@ class GameViewModel(
                 it.copy(
                     isLoadingStage = true,
                     loadingMessage = "در حال ساخت مرحله $stageNumber...",
+                    isStageTransitionActive = showTransitionScreen || it.isStageTransitionActive,
                     generationError = null,
                     isStageCompleted = false,
                     isTimeUp = false,
@@ -1762,9 +1855,18 @@ class GameViewModel(
                         _uiState.value.availableHints
                     }
 
+                    if (showTransitionScreen || _uiState.value.isStageTransitionActive) {
+                        completeStageTransitionAnimation(result.letters.map { it.char })
+                    } else {
+                        transitionProgressJob?.cancel()
+                    }
+
                     _uiState.update {
                         it.copy(
                             isLoadingStage = false,
+                            isStageTransitionActive = false,
+                            transitionProgressPercent = 0,
+                            transitionPreviewLetters = emptyList(),
                             currentStageNumber = result.stageNumber,
                             stageBaseReward = rewardPolicy.calculateBaseReward(result.stageNumber),
                             skipWordCostCoins = calculateSkipWordCost(result.stageNumber),
@@ -1810,6 +1912,7 @@ class GameViewModel(
                 }
 
                 is StageGenerationResult.VocabularyExhausted -> {
+                    cancelStageTransition()
                     if (onFailureFallbackToPrevious && stageNumber > 1L) {
                         goToPreviousStageInternal(
                             targetStageNumber = stageNumber - 1L,
@@ -1819,6 +1922,7 @@ class GameViewModel(
                         _uiState.update {
                             it.copy(
                                 isLoadingStage = false,
+                                isStageTransitionActive = false,
                                 isVocabularyExhausted = true,
                                 isGameOver = true,
                                 feedback = FeedbackBanner.Info(
@@ -1830,6 +1934,7 @@ class GameViewModel(
                 }
 
                 is StageGenerationResult.Failure -> {
+                    cancelStageTransition()
                     if (onFailureFallbackToPrevious && stageNumber > 1L) {
                         goToPreviousStageInternal(
                             targetStageNumber = stageNumber - 1L,
@@ -1839,6 +1944,7 @@ class GameViewModel(
                         _uiState.update {
                             it.copy(
                                 isLoadingStage = false,
+                                isStageTransitionActive = false,
                                 generationError = result.diagnosticInfo,
                                 feedback = FeedbackBanner.Error(result.diagnosticInfo)
                             )

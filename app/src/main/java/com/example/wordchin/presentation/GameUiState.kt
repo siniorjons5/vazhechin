@@ -80,6 +80,11 @@ data class GameUiState(
     val isVocabularyExhausted: Boolean = false,
     val isLoadingStage: Boolean = false,
     val loadingMessage: String = "",
+    val isStageTransitionActive: Boolean = false,
+    val transitionFromStageNumber: Long = 1L,
+    val transitionTargetStageNumber: Long = 1L,
+    val transitionProgressPercent: Int = 0,
+    val transitionPreviewLetters: List<Char> = emptyList(),
     val generationError: String? = null,
     val redHintSwapUsedInStage: Boolean = false,
 

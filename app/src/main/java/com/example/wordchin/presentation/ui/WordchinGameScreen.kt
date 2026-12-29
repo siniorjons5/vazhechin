@@ -150,6 +150,7 @@ import com.example.wordchin.presentation.ui.components.PersianBackground
 import com.example.wordchin.presentation.ui.components.PersianDigits
 import com.example.wordchin.presentation.ui.components.PersianLetterWheel
 import com.example.wordchin.presentation.ui.components.StageObjectiveBoard
+import com.example.wordchin.presentation.ui.components.StageTransitionScreen
 import com.example.wordchin.presentation.audio.BindBackgroundMusic
 import com.example.wordchin.presentation.ui.theme.NightBackdropRegistry
 import com.example.wordchin.presentation.ui.theme.rememberEffectiveNightMode
@@ -372,6 +373,15 @@ fun WordchinGameScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
+                if (uiState.isStageTransitionActive) {
+                    StageTransitionScreen(
+                        fromStageNumber = uiState.transitionFromStageNumber,
+                        targetStageNumber = uiState.transitionTargetStageNumber,
+                        progressPercent = uiState.transitionProgressPercent,
+                        previewLetters = uiState.transitionPreviewLetters,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -643,6 +653,7 @@ fun WordchinGameScreen(
                                 .background(NightWarmAmberFilter.copy(alpha = 0.055f))
                         )
                     }
+                }
                 }
             }
         }

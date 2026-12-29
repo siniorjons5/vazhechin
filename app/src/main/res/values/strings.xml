@@ -213,4 +213,15 @@
     <string name="word_bank_import_or_paste">یا کلمات را اینجا بچسبانید:</string>
     <string name="word_bank_import_text_hint">هر کلمه در یک خط (یا با فاصله و ویرگول جدا کنید)…</string>
     <string name="word_bank_import_text_confirm">افزودن کلمات جدید</string>
+    <!-- Stage Transition / Next Stage Loading Screen -->
+    <string name="transition_arranging_letters">در حال چیدن حروف...</string>
+    <string name="transition_please_wait">لطفاً کمی صبر کنید</string>
+    <string name="transition_tip_1_title">نکته: با پیدا کردن کلمات اضافی، سکه جایزه بگیرید!</string>
+    <string name="transition_tip_1_body">آیا می‌دانستید؟ حدس زدن کلمات بیشتر، ذهن را تقویت می‌کند.</string>
+    <string name="transition_tip_2_title">نکته: هر ۱۰ مرحله، پاداش صعود ۵ سکه بیشتر می‌شود!</string>
+    <string name="transition_tip_2_body">با رسیدن به مراحل بالاتر، گنجینه سکه‌هایتان سریع‌تر پر می‌شود.</string>
+    <string name="transition_tip_3_title">نکته: انگشتتان را وسط چرخ نگه دارید تا بچرخد!</string>
+    <string name="transition_tip_3_body">چرخش آرام چرخ مانند اسپینر به تمرکز و آرامش کمک می‌کند.</string>
+    <string name="transition_tip_4_title">نکته: با دکمه راهنما، سرنخ کلمه ویژه نمایان می‌شود!</string>
+    <string name="transition_tip_4_body">با ورود به هر مرحله جدید، یک راهنما به موجودیتان اضافه می‌شود.</string>
 </resources>
