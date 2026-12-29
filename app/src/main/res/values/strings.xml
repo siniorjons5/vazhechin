@@ -48,6 +48,7 @@
     <string name="dictionary_dialog_title">بانک واژگان فارسی</string>
     <string name="dictionary_special_bonus_words">کلمات ویژه و بونوس</string>
     <string name="dictionary_reference_words">بانک واژگان فارسی</string>
+    <string name="dictionary_pending_words">کلمات جدید (در انتظار)</string>
     <string name="dictionary_discovered_words">واژه‌های کشف‌شده</string>
     <string name="player_profile_description">نشان بازیکن</string>
 
@@ -102,9 +103,12 @@
     <string name="settings_word_bank_subtitle_format">فایل persian_words.txt • %1$s واژه</string>
     <string name="settings_reference_bank_title">بانک واژگان فارسی</string>
     <string name="settings_reference_bank_subtitle_format">فایل persian_reference_words.txt • %1$s واژه</string>
+    <string name="settings_pending_bank_title">کلمات جدید (ذخیره‌شده توسط شما)</string>
+    <string name="settings_pending_bank_subtitle_format">جدول جداگانه برای مراحل آینده • %1$s واژه</string>
     <string name="manage_word_bank_button">مدیریت و حذف کلمات</string>
     <string name="word_bank_title">کلمات ویژه و بونوس</string>
     <string name="word_bank_reference_title">بانک واژگان فارسی</string>
+    <string name="word_bank_pending_title">کلمات جدید ذخیره‌شده</string>
     <string name="word_bank_selected_count_format">%1$s کلمه انتخاب شده</string>
     <string name="word_bank_search_hint">جستجو در بانک کلمات…</string>
     <string name="word_bank_clear_search">پاک کردن جستجو</string>
@@ -174,15 +178,13 @@
     <string name="special_word_1_title">کلمه ویژه ۱</string>
     <string name="special_word_2_title">کلمه ویژه ۲</string>
 
-    <!-- Add Unknown Word to Selected Word Bank (Default: Bonus & Special) -->
-    <string name="add_word_dialog_title">افزودن کلمه جدید به واژگان</string>
-    <string name="add_word_dialog_message_format">کلمه «%1$s» (%2$s حرفی) در بانک واژگان نیست.\nمایلید به کدام واژگان اضافه شود؟</string>
-    <string name="add_word_target_bank_label">انتخاب واژگان مقصد:</string>
-    <string name="add_word_target_primary_title">بانک کلمات ویژه و بونوس</string>
-    <string name="add_word_target_primary_subtitle">پیش‌فرض • فایل persian_words.txt</string>
-    <string name="add_word_target_reference_title">بانک واژگان فارسی</string>
-    <string name="add_word_target_reference_subtitle">فایل persian_reference_words.txt</string>
-    <string name="add_word_confirm_button">تأیید و افزودن</string>
+    <!-- Save Unknown Word to Separate Pending Bank (Zero Points, Stage Recorded, Non-Bonus Future Use) -->
+    <string name="add_word_dialog_title">ذخیره در بانک کلمات جدید</string>
+    <string name="add_word_dialog_message_format">کلمه «%1$s» (%2$s حرفی) در واژه‌نامه موجود نیست.\nمایلید در جدول جداگانه «کلمات جدید» (ثبت‌شده در مرحله %3$s) ذخیره شود؟</string>
+    <string name="add_word_warning_title">توجه پیش از ذخیره</string>
+    <string name="add_word_warning_message">ذخیره این کلمه هیچ سکه یا امتیازی ندارد و در «کلمات پیدا شده» این مرحله ثبت نمی‌شود؛ فقط در بانک جداگانه برای استفاده تصادفی در مراحل بعدی (به‌عنوان کلمه عادی و نه بونوس) نگهداری می‌شود.\nلطفاً از ذخیره کلمات بی‌معنی خودداری کنید.</string>
+    <string name="add_word_pending_bank_pill_format">بانک مقصد: کلمات جدید • مرحله %1$s</string>
+    <string name="add_word_confirm_button">ذخیره کلمه</string>
     <string name="add_word_cancel_button">انصراف</string>
     <string name="word_bank_temporary_title">کلمات موقت این نشست</string>
     <string name="word_bank_temporary_clear">پاک کردن موقت‌ها</string>

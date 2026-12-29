@@ -121,6 +121,8 @@ fun WordBankScreen(
     bankTitle: String? = null,
     defaultExportFileName: String = "persian_words.txt",
     temporaryWords: List<String> = emptyList(),
+    wordBadgeLabels: Map<String, String> = emptyMap(),
+    allowRestoreDeleted: Boolean = true,
     onClearTemporaryWords: () -> Unit = {},
     feedbackMessage: String? = null,
     onDismissFeedback: () -> Unit = {},
@@ -342,7 +344,7 @@ fun WordBankScreen(
                             )
                         }
 
-                        if (deletedWordsCount > 0) {
+                        if (allowRestoreDeleted && deletedWordsCount > 0) {
                             IconButton(
                                 onClick = { showRestoreConfirm = true },
                                 modifier = Modifier
@@ -651,6 +653,7 @@ fun WordBankScreen(
                                     WordBankRow(
                                         word = word,
                                         letterCount = countVisibleChars(word),
+                                        badgeLabel = wordBadgeLabels[word],
                                         isSelected = isSelected,
                                         onToggle = {
                                             selectedWords = if (isSelected) {
@@ -1109,6 +1112,7 @@ private fun ImportWordBankDialog(
 private fun WordBankRow(
     word: String,
     letterCount: Int,
+    badgeLabel: String? = null,
     isSelected: Boolean,
     onToggle: () -> Unit
 ) {
@@ -1136,7 +1140,7 @@ private fun WordBankRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1148,17 +1152,30 @@ private fun WordBankRow(
                     checkmarkColor = Color.White
                 )
             )
-            Text(
-                text = word,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                    fontSize = 17.sp
-                ),
-                color = if (isSelected) CrimsonMid else MaterialTheme.colorScheme.onSurface,
+            Column(
                 modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = word,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        fontSize = 17.sp
+                    ),
+                    color = if (isSelected) CrimsonMid else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!badgeLabel.isNullOrBlank()) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             Surface(
                 shape = RoundedCornerShape(8.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)

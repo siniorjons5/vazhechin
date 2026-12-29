@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -57,8 +58,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -70,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -198,6 +198,7 @@ fun WordchinApp(
                     selectedWheelSkinId = uiState.selectedWheelSkinId,
                     totalWordCount = uiState.totalDictionarySize,
                     referenceWordCount = uiState.referenceDictionarySize,
+                    pendingWordCount = uiState.pendingWordBankSize,
                     soundEnabled = uiState.soundEnabled,
                     masterVolume = uiState.masterVolume,
                     musicEnabled = uiState.musicEnabled,
@@ -220,25 +221,36 @@ fun WordchinApp(
                     onClearCustomMusic = { viewModel.onEvent(GameUiEvent.ClearCustomMusicTrack) },
                     onOpenWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(WordBankType.PRIMARY)) },
                     onOpenReferenceWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(WordBankType.REFERENCE)) },
+                    onOpenPendingWordBank = { viewModel.onEvent(GameUiEvent.OpenWordBank(WordBankType.USER_PENDING)) },
                     onBack = { viewModel.onEvent(GameUiEvent.NavigateBack) },
                     modifier = modifier
                 )
             }
             AppScreen.WORD_BANK -> {
-                val isReference = uiState.activeWordBankType == WordBankType.REFERENCE
+                val bankType = uiState.activeWordBankType
                 WordBankScreen(
                     words = uiState.wordBankWords,
-                    deletedWordsCount = if (isReference) uiState.referenceDeletedWordsCount else uiState.deletedWordsCount,
+                    deletedWordsCount = when (bankType) {
+                        WordBankType.PRIMARY -> uiState.deletedWordsCount
+                        WordBankType.REFERENCE -> uiState.referenceDeletedWordsCount
+                        WordBankType.USER_PENDING -> 0
+                    },
                     isLoading = uiState.isUpdatingWordBank,
                     bankTitle = stringResource(
-                        if (isReference) R.string.word_bank_reference_title else R.string.word_bank_title
+                        when (bankType) {
+                            WordBankType.PRIMARY -> R.string.word_bank_title
+                            WordBankType.REFERENCE -> R.string.word_bank_reference_title
+                            WordBankType.USER_PENDING -> R.string.word_bank_pending_title
+                        }
                     ),
-                    defaultExportFileName = if (isReference) {
-                        AssetPersianDictionaryLoader.REFERENCE_ASSET_FILE
-                    } else {
-                        AssetPersianDictionaryLoader.PRIMARY_ASSET_FILE
+                    defaultExportFileName = when (bankType) {
+                        WordBankType.PRIMARY -> AssetPersianDictionaryLoader.PRIMARY_ASSET_FILE
+                        WordBankType.REFERENCE -> AssetPersianDictionaryLoader.REFERENCE_ASSET_FILE
+                        WordBankType.USER_PENDING -> "pending_discovered_words.txt"
                     },
                     temporaryWords = emptyList(),
+                    wordBadgeLabels = uiState.wordBankMetadataMap,
+                    allowRestoreDeleted = bankType != WordBankType.USER_PENDING,
                     feedbackMessage = uiState.wordBankFeedbackMessage,
                     onDismissFeedback = { viewModel.onEvent(GameUiEvent.DismissWordBankMessage) },
                     onImportFromUri = { uri -> viewModel.onEvent(GameUiEvent.ImportWordsFromUri(uri)) },
@@ -329,12 +341,16 @@ fun WordchinGameScreen(
     var isLayoutEditMode by remember { mutableStateOf(false) }
     var foundBoxOffset by remember { mutableStateOf(Offset.Zero) }
     var inputBarOffset by remember { mutableStateOf(Offset.Zero) }
+    var eraseBtnOffset by remember { mutableStateOf(Offset.Zero) }
+    var checkBtnOffset by remember { mutableStateOf(Offset.Zero) }
     var wheelOffset by remember { mutableStateOf(Offset.Zero) }
     var hintOffset by remember { mutableStateOf(Offset.Zero) }
     var clockOffset by remember { mutableStateOf(Offset.Zero) }
     val resetLayoutOffsets = {
         foundBoxOffset = Offset.Zero
         inputBarOffset = Offset.Zero
+        eraseBtnOffset = Offset.Zero
+        checkBtnOffset = Offset.Zero
         wheelOffset = Offset.Zero
         hintOffset = Offset.Zero
         clockOffset = Offset.Zero
@@ -480,7 +496,8 @@ fun WordchinGameScreen(
                                         offsetPx = inputBarOffset,
                                         onOffsetChange = { inputBarOffset = it },
                                         editMode = isLayoutEditMode,
-                                        badgeAlignment = Alignment.TopCenter,
+                                        captureOnInitialPass = false,
+                                        badgeAlignment = Alignment.BottomCenter,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 4.dp)
@@ -492,6 +509,11 @@ fun WordchinGameScreen(
                                             canSubmit = uiState.canSubmit && !uiState.isTimeUp,
                                             canClearOrBackspace = uiState.canBackspace && !uiState.isTimeUp,
                                             errorPulseToken = uiState.submitErrorPulseToken,
+                                            isLayoutEditMode = isLayoutEditMode,
+                                            eraseOffsetPx = eraseBtnOffset,
+                                            onEraseOffsetChange = { eraseBtnOffset = it },
+                                            checkOffsetPx = checkBtnOffset,
+                                            onCheckOffsetChange = { checkBtnOffset = it },
                                             onSubmit = { viewModel.onEvent(GameUiEvent.SubmitTapped) },
                                             onBackspace = { viewModel.onEvent(GameUiEvent.BackspaceTapped) },
                                             onClearAll = { viewModel.onEvent(GameUiEvent.ClearTapped) }
@@ -609,6 +631,8 @@ fun WordchinGameScreen(
                                 LayoutCalibrationBar(
                                     foundDp = foundBoxOffset.toRoundedDpPair(density),
                                     inputDp = inputBarOffset.toRoundedDpPair(density),
+                                    eraseDp = eraseBtnOffset.toRoundedDpPair(density),
+                                    checkDp = checkBtnOffset.toRoundedDpPair(density),
                                     wheelDp = wheelOffset.toRoundedDpPair(density),
                                     hintDp = hintOffset.toRoundedDpPair(density),
                                     clockDp = clockOffset.toRoundedDpPair(density),
@@ -648,8 +672,9 @@ fun WordchinGameScreen(
         AddWordConfirmDialog(
             word = candidateWord,
             wordLength = wordLen,
-            onConfirm = { selectedBank ->
-                viewModel.onEvent(GameUiEvent.ConfirmAddWordToBank(selectedBank))
+            stageNumber = uiState.currentStageNumber,
+            onConfirm = {
+                viewModel.onEvent(GameUiEvent.ConfirmAddWordToBank(WordBankType.USER_PENDING))
             },
             onDismiss = { viewModel.onEvent(GameUiEvent.DismissAddWordToBank) }
         )
@@ -972,6 +997,11 @@ private fun OrnateWordInputBar(
     canSubmit: Boolean,
     canClearOrBackspace: Boolean,
     errorPulseToken: Long = 0L,
+    isLayoutEditMode: Boolean = false,
+    eraseOffsetPx: Offset = Offset.Zero,
+    onEraseOffsetChange: (Offset) -> Unit = {},
+    checkOffsetPx: Offset = Offset.Zero,
+    onCheckOffsetChange: (Offset) -> Unit = {},
     onSubmit: () -> Unit,
     onBackspace: () -> Unit,
     onClearAll: () -> Unit
@@ -980,10 +1010,12 @@ private fun OrnateWordInputBar(
     val backspaceDesc = stringResource(R.string.backspace_button)
 
     var isErrorFlash by remember { mutableStateOf(false) }
+    var lastHandledToken by remember { mutableLongStateOf(errorPulseToken) }
     val shakeOffsetX = remember { Animatable(0f) }
 
     LaunchedEffect(errorPulseToken) {
-        if (errorPulseToken > 0L) {
+        if (errorPulseToken > lastHandledToken) {
+            lastHandledToken = errorPulseToken
             isErrorFlash = true
             // Crisp horizontal tactile shake while check button glows red
             listOf(-10f, 10f, -7f, 7f, -4f, 0f).forEach { target ->
@@ -991,6 +1023,8 @@ private fun OrnateWordInputBar(
             }
             delay(420L)
             isErrorFlash = false
+        } else {
+            lastHandledToken = errorPulseToken
         }
     }
 
@@ -1059,59 +1093,81 @@ private fun OrnateWordInputBar(
                 }
             }
 
-            // Left button: ornate gold/red Backspace-X sprite cleanly inside left parchment pocket
-            Box(
+            // Left button: ornate gold/red Backspace-X sprite cleanly inside left parchment pocket (individually draggable in edit mode)
+            DraggableLayoutItem(
+                label = "erase",
+                offsetPx = eraseOffsetPx,
+                onOffsetChange = onEraseOffsetChange,
+                editMode = isLayoutEditMode,
+                captureOnInitialPass = true,
+                badgeAlignment = Alignment.TopCenter,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .padding(start = 34.dp)
-                    .size(48.dp)
-                    .testTag("clear_button")
-                    .semantics { contentDescription = backspaceDesc }
-                    .clip(CircleShape)
-                    .combinedClickable(
-                        enabled = canClearOrBackspace || isErrorFlash,
-                        onClick = onBackspace,
-                        onLongClick = onClearAll,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(bounded = true, color = GoldRich)
-                    ),
-                contentAlignment = Alignment.Center
+                    .zIndex(if (isLayoutEditMode) 40f else 1f)
             ) {
-                Image(
-                    painter = painterResource(id = backSprite),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
+                Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 24.dp)
-                        .alpha(if (canClearOrBackspace || isErrorFlash) 1f else 0.55f)
-                )
+                        .size(48.dp)
+                        .testTag("clear_button")
+                        .semantics { contentDescription = backspaceDesc }
+                        .clip(CircleShape)
+                        .combinedClickable(
+                            enabled = !isLayoutEditMode && (canClearOrBackspace || isErrorFlash),
+                            onClick = onBackspace,
+                            onLongClick = onClearAll,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = true, color = GoldRich)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = backSprite),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(width = 36.dp, height = 24.dp)
+                            .alpha(if (canClearOrBackspace || isErrorFlash || isLayoutEditMode) 1f else 0.55f)
+                    )
+                }
             }
 
-            // Right button: ornate teal/red Checkmark medallion cleanly inside right parchment pocket
-            Box(
+            // Right button: ornate teal/red Checkmark medallion cleanly inside right parchment pocket (individually draggable in edit mode)
+            DraggableLayoutItem(
+                label = "check",
+                offsetPx = checkOffsetPx,
+                onOffsetChange = onCheckOffsetChange,
+                editMode = isLayoutEditMode,
+                captureOnInitialPass = true,
+                badgeAlignment = Alignment.TopCenter,
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 28.dp)
-                    .size(48.dp)
-                    .testTag("confirm_button")
-                    .semantics { contentDescription = confirmDesc }
-                    .clip(CircleShape)
-                    .clickable(
-                        enabled = canSubmit,
-                        onClick = onSubmit,
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(bounded = true, color = Color.White)
-                    ),
-                contentAlignment = Alignment.Center
+                    .zIndex(if (isLayoutEditMode) 41f else 1f)
             ) {
-                Image(
-                    painter = painterResource(id = checkSprite),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
+                Box(
                     modifier = Modifier
-                        .size(44.dp)
-                        .alpha(if (canSubmit || isErrorFlash) 1f else 0.72f)
-                )
+                        .size(48.dp)
+                        .testTag("confirm_button")
+                        .semantics { contentDescription = confirmDesc }
+                        .clip(CircleShape)
+                        .clickable(
+                            enabled = !isLayoutEditMode && canSubmit,
+                            onClick = onSubmit,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(bounded = true, color = Color.White)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(id = checkSprite),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .alpha(if (canSubmit || isErrorFlash || isLayoutEditMode) 1f else 0.72f)
+                    )
+                }
             }
         }
     }
@@ -1584,11 +1640,12 @@ private fun TimeUpDialog(
 private fun AddWordConfirmDialog(
     word: String,
     wordLength: Int,
-    onConfirm: (WordBankType) -> Unit,
+    stageNumber: Long,
+    onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val persianLen = PersianDigits.format(wordLength)
-    var selectedBank by remember(word) { mutableStateOf(WordBankType.PRIMARY) }
+    val persianStage = PersianDigits.format(stageNumber.coerceAtLeast(1L))
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1636,7 +1693,8 @@ private fun AddWordConfirmDialog(
                         text = stringResource(
                             R.string.add_word_dialog_message_format,
                             word,
-                            persianLen
+                            persianLen,
+                            persianStage
                         ),
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.Medium,
@@ -1646,31 +1704,68 @@ private fun AddWordConfirmDialog(
                         textAlign = TextAlign.Center
                     )
 
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    // Destination bank + recorded stage badge
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = TurquoiseMid.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, TurquoiseMid.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("add_word_pending_bank_pill")
                     ) {
                         Text(
-                            text = stringResource(R.string.add_word_target_bank_label),
+                            text = stringResource(
+                                R.string.add_word_pending_bank_pill_format,
+                                persianStage
+                            ),
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = WalnutDark
+                            color = TurquoiseDeep,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                         )
+                    }
 
-                        TargetBankChoiceCard(
-                            title = stringResource(R.string.add_word_target_primary_title),
-                            subtitle = stringResource(R.string.add_word_target_primary_subtitle),
-                            selected = selectedBank == WordBankType.PRIMARY,
-                            tag = "add_word_bank_primary",
-                            onClick = { selectedBank = WordBankType.PRIMARY }
-                        )
-
-                        TargetBankChoiceCard(
-                            title = stringResource(R.string.add_word_target_reference_title),
-                            subtitle = stringResource(R.string.add_word_target_reference_subtitle),
-                            selected = selectedBank == WordBankType.REFERENCE,
-                            tag = "add_word_bank_reference",
-                            onClick = { selectedBank = WordBankType.REFERENCE }
-                        )
+                    // Explicit warning: 0 coins, NOT added to current Found Words, don't save meaningless words
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = CrimsonMid.copy(alpha = 0.08f),
+                        border = BorderStroke(1.4.dp, CrimsonMid.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("add_word_warning_box")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = CrimsonDeep,
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(22.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.add_word_warning_title),
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = CrimsonDeep
+                                )
+                                Text(
+                                    text = stringResource(R.string.add_word_warning_message),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontWeight = FontWeight.Medium,
+                                        lineHeight = 19.sp
+                                    ),
+                                    color = InkDarkBrown
+                                )
+                            }
+                        }
                     }
 
                     Spacer(modifier = Modifier.height(2.dp))
@@ -1680,7 +1775,7 @@ private fun AddWordConfirmDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Button(
-                            onClick = { onConfirm(selectedBank) },
+                            onClick = onConfirm,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
@@ -1718,62 +1813,6 @@ private fun AddWordConfirmDialog(
     }
 }
 
-@Composable
-private fun TargetBankChoiceCard(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    tag: String,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) GoldBright.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.65f),
-        border = BorderStroke(
-            width = if (selected) 1.8.dp else 1.dp,
-            color = if (selected) TurquoiseMid else GoldRich.copy(alpha = 0.45f)
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(tag)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            RadioButton(
-                selected = selected,
-                onClick = onClick,
-                colors = RadioButtonDefaults.colors(
-                    selectedColor = TurquoiseMid,
-                    unselectedColor = WalnutMid
-                )
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
-                    ),
-                    color = InkDarkBrown
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = WalnutDark
-                )
-            }
-        }
-    }
-}
-
 private fun Offset.toRoundedDpPair(density: androidx.compose.ui.unit.Density): Pair<Int, Int> =
     with(density) { x.toDp().value.roundToInt() to y.toDp().value.roundToInt() }
 
@@ -1793,6 +1832,7 @@ private fun DraggableLayoutItem(
     offsetPx: Offset,
     onOffsetChange: (Offset) -> Unit,
     editMode: Boolean,
+    captureOnInitialPass: Boolean = true,
     badgeAlignment: Alignment = Alignment.BottomCenter,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
@@ -1801,6 +1841,11 @@ private fun DraggableLayoutItem(
     val latestOffset by rememberUpdatedState(offsetPx)
     val latestOnOffsetChange by rememberUpdatedState(onOffsetChange)
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val pointerPass = if (captureOnInitialPass) {
+        androidx.compose.ui.input.pointer.PointerEventPass.Initial
+    } else {
+        androidx.compose.ui.input.pointer.PointerEventPass.Main
+    }
 
     val dragModifier = if (editMode) {
         Modifier
@@ -1810,19 +1855,17 @@ private fun DraggableLayoutItem(
                 color = GoldHighlight.copy(alpha = 0.92f),
                 shape = RoundedCornerShape(12.dp)
             )
-            .pointerInput(Unit) {
+            .pointerInput(captureOnInitialPass) {
                 awaitEachGesture {
                     val down = awaitFirstDown(
-                        requireUnconsumed = false,
-                        pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                        requireUnconsumed = !captureOnInitialPass,
+                        pass = pointerPass
                     )
                     val startCoords = coordinates ?: return@awaitEachGesture
                     var lastRootPos = startCoords.localToRoot(down.position)
                     down.consume()
                     while (true) {
-                        val event = awaitPointerEvent(
-                            pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
-                        )
+                        val event = awaitPointerEvent(pass = pointerPass)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (!change.pressed) {
                             change.consume()
@@ -1894,6 +1937,8 @@ private fun DraggableLayoutItem(
 private fun LayoutCalibrationBar(
     foundDp: Pair<Int, Int>,
     inputDp: Pair<Int, Int>,
+    eraseDp: Pair<Int, Int>,
+    checkDp: Pair<Int, Int>,
     wheelDp: Pair<Int, Int>,
     hintDp: Pair<Int, Int>,
     clockDp: Pair<Int, Int>,
@@ -1921,15 +1966,17 @@ private fun LayoutCalibrationBar(
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(
                     text = "found(${formatSignedDp(foundDp.first)},${formatSignedDp(foundDp.second)})  " +
-                        "input(${formatSignedDp(inputDp.first)},${formatSignedDp(inputDp.second)})  " +
-                        "wheel(${formatSignedDp(wheelDp.first)},${formatSignedDp(wheelDp.second)})\n" +
+                        "input(${formatSignedDp(inputDp.first)},${formatSignedDp(inputDp.second)})\n" +
+                        "erase(${formatSignedDp(eraseDp.first)},${formatSignedDp(eraseDp.second)})  " +
+                        "check(${formatSignedDp(checkDp.first)},${formatSignedDp(checkDp.second)})\n" +
+                        "wheel(${formatSignedDp(wheelDp.first)},${formatSignedDp(wheelDp.second)})  " +
                         "hint(${formatSignedDp(hintDp.first)},${formatSignedDp(hintDp.second)})  " +
                         "clock(${formatSignedDp(clockDp.first)},${formatSignedDp(clockDp.second)})",
                     style = TextStyle(
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.5.sp,
-                        lineHeight = 14.sp
+                        fontSize = 10.sp,
+                        lineHeight = 13.5.sp
                     ),
                     color = GoldHighlight,
                     textAlign = TextAlign.Center

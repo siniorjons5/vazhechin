@@ -366,6 +366,7 @@ fun HomeScreen(
             rows = listOf(
                 stringResource(R.string.dictionary_special_bonus_words) to PersianDigits.format(uiState.totalDictionarySize, useGrouping = true),
                 stringResource(R.string.dictionary_reference_words) to PersianDigits.format(uiState.referenceDictionarySize, useGrouping = true),
+                stringResource(R.string.dictionary_pending_words) to PersianDigits.format(uiState.pendingWordBankSize, useGrouping = true),
                 stringResource(R.string.dictionary_discovered_words) to PersianDigits.format(uiState.discoveredWordsCount, useGrouping = true)
             ),
             icon = Icons.Rounded.MenuBook,

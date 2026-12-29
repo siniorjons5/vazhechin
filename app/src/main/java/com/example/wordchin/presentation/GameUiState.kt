@@ -134,8 +134,10 @@ data class GameUiState(
     val discoveredWordsCount: Int = 0,
     val totalDictionarySize: Int = 0,
     val referenceDictionarySize: Int = 0,
+    val pendingWordBankSize: Int = 0,
     val activeWordBankType: WordBankType = WordBankType.PRIMARY,
     val wordBankWords: List<String> = emptyList(),
+    val wordBankMetadataMap: Map<String, String> = emptyMap(),
     val deletedWordsCount: Int = 0,
     val referenceDeletedWordsCount: Int = 0,
     val isUpdatingWordBank: Boolean = false,
@@ -220,7 +222,7 @@ sealed interface GameUiEvent {
     data class OpenWordBank(val bankType: WordBankType = WordBankType.PRIMARY) : GameUiEvent
     data class DeleteWords(val words: Set<String>) : GameUiEvent
     data object RestoreDeletedWords : GameUiEvent
-    data class ConfirmAddWordToBank(val targetBank: WordBankType = WordBankType.PRIMARY) : GameUiEvent
+    data class ConfirmAddWordToBank(val targetBank: WordBankType = WordBankType.USER_PENDING) : GameUiEvent
     data object DismissAddWordToBank : GameUiEvent
     data object ClearTemporaryWords : GameUiEvent
     data class ImportWordsFromUri(val uriString: String) : GameUiEvent

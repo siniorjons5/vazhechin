@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.RemoveRedEye
 import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -127,6 +128,7 @@ fun SettingsScreen(
     selectedWheelSkinId: Int = WheelSkinRegistry.DEFAULT_SKIN_ID,
     totalWordCount: Int = 0,
     referenceWordCount: Int = 0,
+    pendingWordCount: Int = 0,
     soundEnabled: Boolean = true,
     masterVolume: Float = 1.0f,
     musicEnabled: Boolean = true,
@@ -149,6 +151,7 @@ fun SettingsScreen(
     onClearCustomMusic: () -> Unit = {},
     onOpenWordBank: () -> Unit = {},
     onOpenReferenceWordBank: () -> Unit = {},
+    onOpenPendingWordBank: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -827,6 +830,63 @@ fun SettingsScreen(
                                         text = stringResource(
                                             R.string.settings_reference_bank_subtitle_format,
                                             PersianDigits.format(referenceWordCount, useGrouping = true)
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                            )
+
+                            // 3. Separate Pending Discovered Words Bank (user-saved words for future stages)
+                            Row(
+                                modifier = Modifier
+                                    .testTag("settings_pending_bank_item")
+                                    .fillMaxWidth()
+                                    .clickable(onClick = onOpenPendingWordBank)
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = GoldBright.copy(alpha = 0.25f),
+                                    modifier = Modifier.size(44.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.BookmarkBorder,
+                                            contentDescription = null,
+                                            tint = GoldRich,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_pending_bank_title),
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.SemiBold
+                                        ),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.settings_pending_bank_subtitle_format,
+                                            PersianDigits.format(pendingWordCount, useGrouping = true)
                                         ),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant

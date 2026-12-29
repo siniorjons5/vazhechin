@@ -8,10 +8,12 @@ import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.wordchin.data.db.dao.LevelDao
+import com.example.wordchin.data.db.dao.PendingWordDao
 import com.example.wordchin.data.db.dao.StageDao
 import com.example.wordchin.data.db.dao.VocabularyDao
 import com.example.wordchin.data.db.entity.LevelEntity
 import com.example.wordchin.data.db.entity.LevelWordEntity
+import com.example.wordchin.data.db.entity.PendingWordEntity
 import com.example.wordchin.data.db.entity.StageEntity
 import com.example.wordchin.data.db.entity.StageWordEntity
 import com.example.wordchin.data.db.entity.WordLifecycleEntity
@@ -22,9 +24,10 @@ import com.example.wordchin.data.db.entity.WordLifecycleEntity
         LevelEntity::class,
         LevelWordEntity::class,
         StageEntity::class,
-        StageWordEntity::class
+        StageWordEntity::class,
+        PendingWordEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -33,6 +36,7 @@ abstract class WordchinDatabase : RoomDatabase() {
     abstract fun vocabularyDao(): VocabularyDao
     abstract fun levelDao(): LevelDao
     abstract fun stageDao(): StageDao
+    abstract fun pendingWordDao(): PendingWordDao
 
     companion object {
         @Volatile
@@ -82,6 +86,23 @@ abstract class WordchinDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `pending_discovered_words` (
+                        `normalizedWord` TEXT NOT NULL,
+                        `foundAtStageNumber` INTEGER NOT NULL,
+                        `isUsed` INTEGER NOT NULL,
+                        `usedAtStageNumber` INTEGER,
+                        `savedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`normalizedWord`)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_discovered_words_isUsed` ON `pending_discovered_words` (`isUsed`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_pending_discovered_words_foundAtStageNumber` ON `pending_discovered_words` (`foundAtStageNumber`)")
+            }
+        }
+
         fun getInstance(context: Context): WordchinDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -89,7 +110,7 @@ abstract class WordchinDatabase : RoomDatabase() {
                     WordchinDatabase::class.java,
                     "wordchin_database.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCE = instance

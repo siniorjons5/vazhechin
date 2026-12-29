@@ -4,6 +4,7 @@ import com.example.wordchin.data.db.entity.StageEntity
 import com.example.wordchin.data.db.entity.StageWordEntity
 import com.example.wordchin.data.dictionary.SpecialWordManager
 import com.example.wordchin.data.lifecycle.VocabularyLifecycleManager
+import com.example.wordchin.data.repository.PendingWordRepository
 import com.example.wordchin.data.repository.StageRepository
 import com.example.wordchin.domain.model.LetterItem
 import com.example.wordchin.domain.model.StageGenerationFailure
@@ -37,7 +38,9 @@ class StageGenerationEngine(
     private val maxAttempts: Int = 50,
     private val allowLetterReuse: Boolean = true,
     private val minWordLength: Int = 3,
-    private val specialWordManager: SpecialWordManager? = null
+    private val specialWordManager: SpecialWordManager? = null,
+    private val pendingWordRepository: PendingWordRepository? = null,
+    private val pendingWordInclusionPercent: Int = 65
 ) {
 
     /**
@@ -145,6 +148,23 @@ class StageGenerationEngine(
         }
 
         val discoveredWords = lifecycleManager.getDiscoveredWords()
+        val allPendingWordsSet = pendingWordRepository?.getAllPendingWords()
+            ?.mapTo(HashSet()) { it.normalizedWord }
+            .orEmpty()
+        val eligiblePendingWords = if (pendingWordRepository != null) {
+            pendingWordRepository.getEligibleWords(
+                currentStageNumber = stageNumber,
+                cooldownStages = PendingWordRepository.DEFAULT_COOLDOWN_STAGES
+            ).map { it.normalizedWord }
+                .filter {
+                    countVisibleChars(it) >= minWordLength &&
+                        !discoveredWords.contains(it) &&
+                        extractUniqueVisibleChars(it).size <= MAX_WHEEL_SLOTS
+                }
+        } else {
+            emptyList()
+        }
+
         val eligibleWords = ArrayList<String>()
         val exactLengthCandidates = ArrayList<String>()
         val uniqueCharCache = HashMap<String, Set<Char>>()
@@ -263,16 +283,38 @@ class StageGenerationEngine(
                 continue
             }
 
-            // 3. Draw a random Bonus Word; keep ONLY if union with Special(s) <= 8, else drop Bonus
+            // 2.5 Randomly select an eligible user-saved pending word (post-cooldown) as a REGULAR word only
+            val shouldAttemptPending = eligiblePendingWords.isNotEmpty() &&
+                random.nextInt(100) < pendingWordInclusionPercent.coerceIn(0, 100)
+            val chosenPendingWord = if (shouldAttemptPending) {
+                val shuffledPending = eligiblePendingWords
+                    .filter { it != candidateSpecialWord && it != candidateSecondSpecialWord }
+                    .toMutableList()
+                    .apply { shuffle(random) }
+                shuffledPending.firstOrNull { pendingWord ->
+                    val pendingChars = extractUniqueVisibleChars(pendingWord)
+                    (combinedUniqueChars + pendingChars).size <= MAX_WHEEL_SLOTS
+                } ?: ""
+            } else {
+                ""
+            }
+            if (chosenPendingWord.isNotEmpty()) {
+                combinedUniqueChars.addAll(extractUniqueVisibleChars(chosenPendingWord))
+            }
+
+            // 3. Draw a random Bonus Word; keep ONLY if union with Special(s) <= 8 & NEVER from user pending bank
             val bonusPool = eligibleWords.filter {
-                it != candidateSpecialWord && it != candidateSecondSpecialWord
+                it != candidateSpecialWord &&
+                    it != candidateSecondSpecialWord &&
+                    it != chosenPendingWord &&
+                    !allPendingWordsSet.contains(it)
             }
             val drawnBonusWord = if (bonusPool.isNotEmpty()) {
                 bonusPool[random.nextInt(bonusPool.size)]
             } else {
                 ""
             }
-            val candidateBonusWord = if (drawnBonusWord.isNotEmpty()) {
+            val candidateBonusWord = if (drawnBonusWord.isNotEmpty() && !allPendingWordsSet.contains(drawnBonusWord)) {
                 val bonusUniqueChars = uniqueCharCache[drawnBonusWord].orEmpty()
                 val unionSize = (combinedUniqueChars + bonusUniqueChars).size
                 if (unionSize <= MAX_WHEEL_SLOTS) drawnBonusWord else ""
@@ -311,18 +353,29 @@ class StageGenerationEngine(
                 allowReuse = true,
                 minWordLength = minWordLength
             )
-            val allConstructible = if (
-                curatedSet.contains(candidateSpecialWord) && !foundConstructible.contains(candidateSpecialWord)
-            ) {
-                buildList {
+            val availableCharSet = lettersList.toSet()
+            val constructiblePendingWords = eligiblePendingWords.filter { pendingWord ->
+                pendingWord != candidateSpecialWord &&
+                    pendingWord != candidateSecondSpecialWord &&
+                    pendingWord != candidateBonusWord &&
+                    !discoveredWords.contains(pendingWord) &&
+                    discoveryEngine.canConstructWithReuse(pendingWord, availableCharSet)
+            }
+            val allConstructible = buildList {
+                if (curatedSet.contains(candidateSpecialWord) && !foundConstructible.contains(candidateSpecialWord)) {
                     add(candidateSpecialWord)
-                    if (candidateSecondSpecialWord.isNotEmpty() && !foundConstructible.contains(candidateSecondSpecialWord)) {
-                        add(candidateSecondSpecialWord)
-                    }
-                    addAll(foundConstructible)
                 }
-            } else {
-                foundConstructible
+                if (candidateSecondSpecialWord.isNotEmpty() &&
+                    curatedSet.contains(candidateSecondSpecialWord) &&
+                    !foundConstructible.contains(candidateSecondSpecialWord) &&
+                    candidateSecondSpecialWord != candidateSpecialWord
+                ) {
+                    add(candidateSecondSpecialWord)
+                }
+                addAll(foundConstructible)
+                constructiblePendingWords.forEach { pendingWord ->
+                    if (!contains(pendingWord)) add(pendingWord)
+                }
             }
 
             if (!allConstructible.contains(candidateSpecialWord)) {
@@ -340,7 +393,9 @@ class StageGenerationEngine(
             }
 
             val verifiedBonusWord = if (
-                candidateBonusWord.isNotEmpty() && allConstructible.contains(candidateBonusWord)
+                candidateBonusWord.isNotEmpty() &&
+                !allPendingWordsSet.contains(candidateBonusWord) &&
+                allConstructible.contains(candidateBonusWord)
             ) {
                 candidateBonusWord
             } else {
@@ -409,6 +464,14 @@ class StageGenerationEngine(
                     specialWordManager.markWordUsed(candidateSpecialWord)
                     if (verifiedSecondSpecial.isNotEmpty()) {
                         specialWordManager.markWordUsed(verifiedSecondSpecial)
+                    }
+                }
+                if (pendingWordRepository != null && constructiblePendingWords.isNotEmpty()) {
+                    val pendingUsedSet = constructiblePendingWords.toSet()
+                    regularWords.forEach { regWord ->
+                        if (pendingUsedSet.contains(regWord)) {
+                            pendingWordRepository.markWordUsed(regWord, stageNumber)
+                        }
                     }
                 }
 
