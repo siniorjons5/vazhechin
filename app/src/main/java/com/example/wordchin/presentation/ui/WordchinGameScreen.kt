@@ -3,6 +3,7 @@ package com.example.wordchin.presentation.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1313,14 +1314,78 @@ private fun OrnateHintSpriteButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val hintDrawableRes = when (hintsRemaining.coerceIn(0, GameUiState.MAX_GLOBAL_HINTS)) {
-        5 -> R.drawable.ui_hint_count_5
-        4 -> R.drawable.ui_hint_count_4
-        3 -> R.drawable.ui_hint_count_3
-        2 -> R.drawable.ui_hint_count_2
-        1 -> R.drawable.ui_hint_count_1
-        else -> R.drawable.ui_hint_btn_red
+    val (medallionRes, restBulbRes, altBulbRes) = when (hintsRemaining.coerceIn(0, GameUiState.MAX_GLOBAL_HINTS)) {
+        5 -> Triple(R.drawable.ui_hint_count_5, R.drawable.ui_hint_bulb_5, R.drawable.ui_hint_bulb_5_alt)
+        4 -> Triple(R.drawable.ui_hint_count_4, R.drawable.ui_hint_bulb_4, R.drawable.ui_hint_bulb_4_alt)
+        3 -> Triple(R.drawable.ui_hint_count_3, R.drawable.ui_hint_bulb_3, R.drawable.ui_hint_bulb_3_alt)
+        2 -> Triple(R.drawable.ui_hint_count_2, R.drawable.ui_hint_bulb_2, R.drawable.ui_hint_bulb_2_alt)
+        1 -> Triple(R.drawable.ui_hint_count_1, R.drawable.ui_hint_bulb_1, R.drawable.ui_hint_bulb_1_alt)
+        else -> Triple(0, 0, 0)
     }
+
+    var tapBurstToken by remember { mutableLongStateOf(0L) }
+    var showAltBulb by remember { mutableStateOf(false) }
+
+    // Idle bulb animations per tier
+    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "hint_bulb_anim")
+    
+    val bulbScale by infiniteTransition.animateFloat(
+        initialValue = 0.95f,
+        targetValue = when (hintsRemaining) {
+            5 -> 1.06f
+            2 -> 1.10f
+            else -> 1.03f
+        },
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                durationMillis = when (hintsRemaining) {
+                    1 -> 400
+                    2 -> 800
+                    else -> 1400
+                },
+                easing = androidx.compose.animation.core.FastOutSlowInEasing
+            ),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "bulb_scale"
+    )
+
+    val bulbRotation by infiniteTransition.animateFloat(
+        initialValue = when (hintsRemaining) {
+            1 -> -8f
+            4 -> -4f
+            3 -> 0f
+            else -> -2f
+        },
+        targetValue = when (hintsRemaining) {
+            1 -> 8f
+            4 -> 2f
+            3 -> 6f
+            else -> 2f
+        },
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                durationMillis = when (hintsRemaining) {
+                    1 -> 220
+                    else -> 1200
+                },
+                easing = androidx.compose.animation.core.LinearEasing
+            ),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+        ),
+        label = "bulb_rot"
+    )
+
+    // Periodic flash of alt frame
+    LaunchedEffect(hintsRemaining) {
+        while (true) {
+            kotlinx.coroutines.delay(kotlin.random.Random.nextLong(2500, 5000))
+            showAltBulb = true
+            kotlinx.coroutines.delay(650)
+            showAltBulb = false
+        }
+    }
+
     val visualAlpha = when {
         hintsRemaining <= 0 -> 0.92f
         enabled -> 1f
@@ -1331,25 +1396,91 @@ private fun OrnateHintSpriteButton(
         modifier = modifier
             .testTag("hint_button")
             .size(66.dp)
-            .alpha(visualAlpha)
-            .clip(CircleShape)
-            .clickable(
-                enabled = enabled,
-                onClick = onClick,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true, color = GoldHighlight)
-            )
-            .semantics {
-                contentDescription = "راهنما ($hintsRemaining باقی‌مانده)"
-            },
+            .alpha(visualAlpha),
         contentAlignment = Alignment.Center
     ) {
-        Image(
-            painter = painterResource(id = hintDrawableRes),
-            contentDescription = stringResource(R.string.hint_button_description),
-            contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
-        )
+        // Main Clickable Medallion Box
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(CircleShape)
+                .clickable(
+                    enabled = enabled,
+                    onClick = {
+                        tapBurstToken = System.currentTimeMillis()
+                        onClick()
+                    },
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = true, color = GoldHighlight)
+                )
+                .semantics {
+                    contentDescription = "راهنما ($hintsRemaining باقی‌مانده)"
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (hintsRemaining <= 0) {
+                // Red badge fallback for 0 hints
+                Image(
+                    painter = painterResource(id = R.drawable.ui_hint_btn_red),
+                    contentDescription = stringResource(R.string.hint_button_description),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                // 1. Base Medallion (Green/Blue/Cyan/Yellow/Red base with number at bottom)
+                Image(
+                    painter = painterResource(id = medallionRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // 2. Layered Glowing Bulb in the top open dome area
+                val currentBulbRes = if (showAltBulb) altBulbRes else restBulbRes
+                if (currentBulbRes != 0) {
+                    Image(
+                        painter = painterResource(id = currentBulbRes),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(30.dp)
+                            .align(Alignment.TopCenter)
+                            .offset(y = 6.dp)
+                            .graphicsLayer(
+                                scaleX = bulbScale,
+                                scaleY = bulbScale,
+                                rotationZ = bulbRotation
+                            )
+                    )
+                }
+            }
+        }
+
+        // 3. Radiant Tap Burst overlay (unclipped expansion when clicked)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = tapBurstToken > 0L,
+            enter = fadeIn(animationSpec = tween(80)),
+            exit = fadeOut(animationSpec = tween(350)),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            // Auto reset burst after 400ms
+            LaunchedEffect(tapBurstToken) {
+                kotlinx.coroutines.delay(400)
+                tapBurstToken = 0L
+            }
+
+            Image(
+                painter = painterResource(id = R.drawable.ui_hint_bulb_burst),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .size(56.dp)
+                    .graphicsLayer(
+                        scaleX = 1.3f,
+                        scaleY = 1.3f
+                    )
+            )
+        }
     }
 }
 
