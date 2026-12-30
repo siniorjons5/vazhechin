@@ -189,7 +189,7 @@ fun PersianLetterWheel(
         val availableCenterWidth = (maxWidth - 172.dp).coerceAtLeast(160.dp)
         val wheelSize = min(availableCenterWidth, maxHeight - 8.dp).coerceIn(160.dp, 224.dp)
         // Use measured per-skin socket geometry so circular letter medallions seat flush inside sockets
-        val builtInPadDiameter = (wheelSize * wheelSkin.padDiameterRatio).coerceIn(34.dp, 52.dp)
+        val builtInPadDiameter = (wheelSize * wheelSkin.padDiameterRatio).coerceIn(34.dp, 58.dp)
         val padSize = builtInPadDiameter.coerceAtLeast(48.dp)
         val orbitRadius = (wheelSize / 2f) * wheelSkin.slotOrbitRatio
         val outerPx = with(density) { (wheelSize / 2f).toPx() }
@@ -298,7 +298,7 @@ fun PersianLetterWheel(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(letterIdsKey, outerPx, orbitPx, padPx, scatterMaxX, scatterMaxY) {
+                .pointerInput(letterIdsKey, wheelSkin.id, outerPx, orbitPx, padPx, scatterMaxX, scatterMaxY) {
                     val center = Offset(size.width / 2f, size.height / 2f)
                     val hitRadius = padPx * 0.65f
 
@@ -575,7 +575,7 @@ fun PersianLetterWheel(
                         val gemRes = stageGemDrawables[slotIdx % stageGemDrawables.size]
                         WheelGemstoneFiller(
                             gemDrawableRes = gemRes,
-                            gemSizeDp = (builtInPadDiameter * 0.88f).coerceIn(28.dp, 44.dp),
+                            gemSizeDp = (builtInPadDiameter * wheelSkin.gemDiameterRatio).coerceIn(28.dp, 54.dp),
                             modifier = Modifier
                                 .zIndex(0.5f)
                                 .graphicsLayer {
@@ -662,7 +662,7 @@ private fun WheelLetterPad(
     Box(
         modifier = modifier
             .testTag("letter_tile_${letter.id}")
-            .size(padSizeDp.coerceAtLeast(48.dp))
+            .size((padSizeDp * 1.18f).coerceAtLeast(48.dp))
             .scale(scale)
             .semantics {
                 role = Role.Button
@@ -700,7 +700,8 @@ private fun WheelLetterPad(
 
         if (useBuiltInPad) {
             // Render full circular embossed medallion (classic ivory/gold or glowing jewel when selected)
-            val medallionSize = if (letter.isSelected) padSizeDp * 1.07f else padSizeDp
+            // Jewel PNGs carry extra outer sparkle margin (82.2% vs 93.5% circle fill), so scale to match rim
+            val medallionSize = if (letter.isSelected) padSizeDp * 1.18f else padSizeDp
             Box(
                 modifier = Modifier.size(medallionSize),
                 contentAlignment = Alignment.Center
