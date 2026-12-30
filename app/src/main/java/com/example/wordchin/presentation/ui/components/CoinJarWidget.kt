@@ -81,23 +81,25 @@ fun CoinJarWidget(
             showFloatingAmount = true
             floatProgress.snapTo(0f)
 
-            // Play 1 full drop for +1 coin, or up to 2 snappy drops for larger rewards (bonus/special)
-            val drops = when {
-                lastCoinsEarned >= 10L -> 2
-                else -> 1
+            // Play strictly one falling-coin drop per coin earned (capped at 10 drops for large stage payouts)
+            val drops = lastCoinsEarned.coerceIn(1L, 10L).toInt()
+            val frameMs = when {
+                drops >= 6 -> 42L
+                drops >= 3 -> 54L
+                else -> 68L
             }
             repeat(drops) { dropIdx ->
-                val frameMs = if (drops > 1) 108L else 144L
                 for (i in JAR_ANIMATION_FRAMES.indices) {
                     activeFrameIndex = i
-                    // Subtle joyful squash-pop on impact frames 11..12 (0-based)
+                    // Subtle joyful squash-pop on impact frame 11 (0-based)
                     if (i == 11) {
                         impactScale.snapTo(1.07f)
-                        impactScale.animateTo(1f, animationSpec = tween(durationMillis = 480))
+                        impactScale.animateTo(1f, animationSpec = tween(durationMillis = 120))
                     }
                     delay(frameMs)
                 }
-                if (dropIdx == 0 && drops > 1) {
+                if (dropIdx < drops - 1) {
+                    activeFrameIndex = -1
                     delay(120L)
                 }
             }

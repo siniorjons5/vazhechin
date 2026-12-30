@@ -1407,24 +1407,27 @@ class GameViewModel(
         }
     }
 
+    private var transitionStartTimeMs: Long = 0L
+
     private fun beginStageTransition(fromStage: Long, targetStage: Long) {
         transitionProgressJob?.cancel()
+        transitionStartTimeMs = System.currentTimeMillis()
         _uiState.update {
             it.copy(
                 isLoadingStage = true,
                 isStageTransitionActive = true,
                 transitionFromStageNumber = fromStage,
                 transitionTargetStageNumber = targetStage,
-                transitionProgressPercent = 8,
+                transitionProgressPercent = 10,
                 transitionPreviewLetters = emptyList(),
-                loadingMessage = "در حال ساخت مرحله $targetStage..."
+                loadingMessage = "در حال آماده‌سازی مرحله ${PersianDigits.format(targetStage)}..."
             )
         }
         if (appContext == null) return
         transitionProgressJob = viewModelScope.launch {
-            val steps = listOf(18, 30, 44, 58, 70, 80, 88, 92)
+            val steps = listOf(20, 30, 40, 50, 60, 70, 80, 90)
             for (pct in steps) {
-                delay(150L)
+                delay(280L)
                 _uiState.update { state ->
                     if (state.isStageTransitionActive && state.transitionProgressPercent < pct) {
                         state.copy(transitionProgressPercent = pct)
@@ -1437,15 +1440,14 @@ class GameViewModel(
     }
 
     private suspend fun completeStageTransitionAnimation(letters: List<Char>) {
-        // Ensure smooth visual progression up to 92% then sparkling 100% completion
+        // Strictly monotonic ramp up to 100% and hold at 100% until total transition >= 3000ms
         transitionProgressJob?.cancel()
         val currentPct = _uiState.value.transitionProgressPercent
         val ramp = buildList {
-            if (currentPct < 45) add(45)
-            if (currentPct < 70) add(70)
-            if (currentPct < 88) add(88)
-            add(94)
-            add(100)
+            for (step in listOf(30, 50, 70, 85, 95, 100)) {
+                if (currentPct < step) add(step)
+            }
+            if (isEmpty() || last() != 100) add(100)
         }
         _uiState.update {
             it.copy(
@@ -1460,8 +1462,15 @@ class GameViewModel(
                     state
                 }
             }
-            if (appContext != null) {
-                delay(if (pct == 100) 320L else 140L)
+            if (appContext != null && pct < 100) {
+                delay(180L)
+            }
+        }
+        if (appContext != null) {
+            val elapsedMs = System.currentTimeMillis() - transitionStartTimeMs
+            val remainingMs = (3000L - elapsedMs).coerceAtLeast(0L)
+            if (remainingMs > 0L) {
+                delay(remainingMs)
             }
         }
     }

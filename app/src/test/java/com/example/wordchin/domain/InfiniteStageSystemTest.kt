@@ -181,13 +181,23 @@ class InfiniteStageSystemTest {
         )
     }
 
-    // 1. محاسبه پاداش مرحله ۱ تا ۱۰ (هر کلمه عادی ۱ سکه و پاداش مرحله ۱۰ سکه)
+    // 1. محاسبه پاداش مرحله ۱ تا ۱۰ (جدول تعداد حروف و ضریب ۲ برای بونوس)
     @Test
     fun testRewardCalculationStage1() {
         val stageNumber = 1L
         assertEquals(1L, rewardPolicy.calculateBaseReward(stageNumber))
-        assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
-        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
+        assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR, wordLength = 3))
+        assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR, wordLength = 4))
+        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR, wordLength = 5))
+        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR, wordLength = 6))
+        assertEquals(4L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR, wordLength = 7))
+        assertEquals(5L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR, wordLength = 8))
+        assertEquals(2L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS, wordLength = 3))
+        assertEquals(2L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS, wordLength = 4))
+        assertEquals(6L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS, wordLength = 5))
+        assertEquals(6L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS, wordLength = 6))
+        assertEquals(8L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS, wordLength = 7))
+        assertEquals(10L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS, wordLength = 8))
         assertEquals(10L, rewardPolicy.calculateStageCompletionReward(stageNumber))
         assertEquals(10L, rewardPolicy.calculateStageCompletionReward(10L))
     }
@@ -197,31 +207,31 @@ class InfiniteStageSystemTest {
     fun testRewardCalculationStage6() {
         val stageNumber = 6L
         assertEquals(1L, rewardPolicy.calculateBaseReward(stageNumber))
-        assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
-        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
+        assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR, wordLength = 4))
+        assertEquals(2L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS, wordLength = 4))
         assertEquals(10L, rewardPolicy.calculateStageCompletionReward(stageNumber))
         assertEquals(15L, rewardPolicy.calculateStageCompletionReward(11L))
         assertEquals(15L, rewardPolicy.calculateStageCompletionReward(20L))
         assertEquals(20L, rewardPolicy.calculateStageCompletionReward(21L))
     }
 
-    // 3. محاسبه پاداش مرحله ۵۰ (کلمه عادی ۱ سکه، پاداش اتمام مرحله ۳۰ سکه)
+    // 3. محاسبه پاداش مرحله ۵۰ (پاداش اتمام مرحله ۳۰ سکه)
     @Test
     fun testRewardCalculationStage50() {
         val stageNumber = 50L
         assertEquals(1L, rewardPolicy.calculateBaseReward(stageNumber))
-        assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
-        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
+        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR, wordLength = 5))
+        assertEquals(6L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS, wordLength = 5))
         assertEquals(30L, rewardPolicy.calculateStageCompletionReward(stageNumber))
     }
 
-    // 4. محاسبه پاداش مرحله ۱۰۰۰ (کلمه عادی ۱ سکه، پاداش اتمام مرحله ۵۰۵ سکه)
+    // 4. محاسبه پاداش مرحله ۱۰۰۰ (پاداش اتمام مرحله ۵۰۵ سکه)
     @Test
     fun testRewardCalculationStage1000() {
         val stageNumber = 1000L
         assertEquals(1L, rewardPolicy.calculateBaseReward(stageNumber))
-        assertEquals(1L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR))
-        assertEquals(3L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS))
+        assertEquals(5L, rewardPolicy.calculateWordReward(stageNumber, WordRole.REGULAR, wordLength = 8))
+        assertEquals(10L, rewardPolicy.calculateWordReward(stageNumber, WordRole.BONUS, wordLength = 8))
         assertEquals(505L, rewardPolicy.calculateStageCompletionReward(stageNumber))
     }
 

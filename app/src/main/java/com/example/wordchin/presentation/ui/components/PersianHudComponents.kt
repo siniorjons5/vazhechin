@@ -131,23 +131,38 @@ fun OrnateCoinPill(
 ) {
     val pillShape = RoundedCornerShape(50)
     val burstProgress = remember { Animatable(1f) }
-
-    val spinFrameRes = when ((System.currentTimeMillis() / 90L) % 6L) {
-        0L -> R.drawable.ui_coin_spin_01
-        1L -> R.drawable.ui_coin_spin_02
-        2L -> R.drawable.ui_coin_spin_03
-        3L -> R.drawable.ui_coin_spin_04
-        4L -> R.drawable.ui_coin_spin_05
-        else -> R.drawable.ui_coin_spin_06
+    val spinFrames = remember {
+        intArrayOf(
+            R.drawable.ui_coin_spin_01,
+            R.drawable.ui_coin_spin_02,
+            R.drawable.ui_coin_spin_03,
+            R.drawable.ui_coin_spin_04,
+            R.drawable.ui_coin_spin_05,
+            R.drawable.ui_coin_spin_06
+        )
     }
+    val spinFrameIndex = remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val spinFrameRes = spinFrames[spinFrameIndex.intValue % spinFrames.size]
 
     LaunchedEffect(coinBurstToken) {
         if (coinBurstToken > 0L) {
             burstProgress.snapTo(0f)
             burstProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 2460, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 1600, easing = FastOutSlowInEasing)
             )
+            spinFrameIndex.intValue = 0
+        }
+    }
+
+    // Smoothly spin the coin frames during reward burst and gentle idle sheen
+    LaunchedEffect(coinBurstToken) {
+        if (coinBurstToken > 0L) {
+            repeat(18) { step ->
+                spinFrameIndex.intValue = step % spinFrames.size
+                kotlinx.coroutines.delay(90L)
+            }
+            spinFrameIndex.intValue = 0
         }
     }
 
@@ -235,36 +250,10 @@ fun OrnateCoinPill(
                 .shadow(3.dp, CircleShape)
         )
 
-        // Transparent flying-coin + radial sparkle burst overlay (zero dark background box!)
+        // Transparent radial sparkle burst overlay (no duplicate flying coin — coins fall directly into the clay jar!)
         if (isBursting) {
-            // 1. Arcing golden coin flying into the medallion (0.0 -> 0.42)
-            if (p <= 0.42f) {
-                val fp = (p / 0.42f).coerceIn(0f, 1f)
-                val arcX = -46f * (1f - fp)
-                val arcY = -30f * (1f - fp) - 18f * sin(fp * PI).toFloat()
-                val coinAlpha = if (fp < 0.15f) fp / 0.15f else 1f
-                Image(
-                    painter = painterResource(id = R.drawable.ic_coin),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .align(Alignment.CenterEnd)
-                        .zIndex(20f)
-                        .graphicsLayer {
-                            translationX = arcX.dp.toPx()
-                            translationY = arcY.dp.toPx()
-                            rotationZ = fp * 220f
-                            alpha = coinAlpha
-                            val sc = 0.72f + 0.40f * fp
-                            scaleX = sc
-                            scaleY = sc
-                        }
-                )
-            }
-
-            // 2. Radiant golden star-burst ring and twinkling sparks (0.34 -> 0.96)
-            if (p >= 0.34f) {
+            // Radiant golden star-burst ring and twinkling sparks (0.18 -> 0.96)
+            if (p >= 0.18f) {
                 val sp = ((p - 0.34f) / 0.62f).coerceIn(0f, 1f)
                 val sparkAlpha = (1f - sp).coerceIn(0f, 1f)
                 Canvas(

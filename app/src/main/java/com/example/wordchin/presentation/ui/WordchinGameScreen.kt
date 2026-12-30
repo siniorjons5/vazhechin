@@ -52,7 +52,6 @@ import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -153,8 +152,8 @@ import com.example.wordchin.presentation.ui.components.OrnateStageCrest
 import com.example.wordchin.presentation.ui.components.PersianBackground
 import com.example.wordchin.presentation.ui.components.PersianDigits
 import com.example.wordchin.presentation.ui.components.PersianLetterWheel
+import com.example.wordchin.presentation.ui.components.RazLoadingScreen
 import com.example.wordchin.presentation.ui.components.StageObjectiveBoard
-import com.example.wordchin.presentation.ui.components.StageTransitionScreen
 import com.example.wordchin.presentation.audio.BindBackgroundMusic
 import com.example.wordchin.presentation.ui.theme.NightBackdropRegistry
 import com.example.wordchin.presentation.ui.theme.rememberEffectiveNightMode
@@ -377,15 +376,27 @@ fun WordchinGameScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
-                if (uiState.isStageTransitionActive) {
-                    StageTransitionScreen(
-                        fromStageNumber = uiState.transitionFromStageNumber,
-                        targetStageNumber = uiState.transitionTargetStageNumber,
-                        progressPercent = uiState.transitionProgressPercent,
-                        previewLetters = uiState.transitionPreviewLetters,
+                AnimatedVisibility(
+                    visible = uiState.isStageTransitionActive || uiState.isLoadingStage,
+                    enter = fadeIn(animationSpec = tween(durationMillis = 180)),
+                    exit = fadeOut(animationSpec = tween(durationMillis = 320)),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .zIndex(90f)
+                ) {
+                    RazLoadingScreen(
+                        stageNumber = if (uiState.isStageTransitionActive) uiState.transitionTargetStageNumber else uiState.currentStageNumber.takeIf { it > 0L },
+                        progressPercent = if (uiState.isStageTransitionActive && uiState.transitionProgressPercent > 0) uiState.transitionProgressPercent else null,
+                        statusMessage = uiState.loadingMessage.ifBlank { "در حال آماده‌سازی حروف و کلمات..." },
+                        previewLetters = if (uiState.transitionPreviewLetters.isNotEmpty()) {
+                            uiState.transitionPreviewLetters
+                        } else {
+                            uiState.availableLetters.map { it.char }
+                        },
                         modifier = Modifier.fillMaxSize()
                     )
-                } else {
+                }
+                if (!uiState.isStageTransitionActive && !uiState.isLoadingStage) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -393,9 +404,7 @@ fun WordchinGameScreen(
                         .navigationBarsPadding(),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    if (uiState.isLoadingStage) {
-                        OrnateLoadingView(message = uiState.loadingMessage)
-                    } else {
+                    run {
                         BoxWithConstraints(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.TopCenter
@@ -1592,39 +1601,10 @@ private fun OrnateFeedbackToast(
 
 @Composable
 private fun OrnateLoadingView(message: String) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(32.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = ParchmentInner,
-            border = BorderStroke(2.dp, GoldRich),
-            shadowElevation = 8.dp
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 340.dp)
-                    .padding(28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(46.dp),
-                    color = LapisMid,
-                    strokeWidth = 4.dp
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = InkDarkBrown,
-                    textAlign = TextAlign.Center
-                )
-            }
-        }
-    }
+    RazLoadingScreen(
+        statusMessage = message.ifBlank { "در حال آماده‌سازی حروف و کلمات..." },
+        modifier = Modifier.fillMaxSize()
+    )
 }
 
 @Composable

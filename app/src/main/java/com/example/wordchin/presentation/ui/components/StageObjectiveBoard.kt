@@ -31,7 +31,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -134,7 +138,7 @@ fun StageObjectiveBoard(
             val upperZoneHeight = boardHeight * 0.195f
             val barHeight = (upperZoneHeight * 0.84f).coerceIn(34.dp, 40.dp)
             val lowerZoneTop = boardHeight * 0.56f
-            val lowerZoneBottom = boardHeight * 0.03f
+            val lowerZoneBottom = boardHeight * 0.045f
 
             Box(
                 modifier = Modifier
@@ -225,7 +229,7 @@ fun StageObjectiveBoard(
                     }
                 }
 
-                // LOWER BAND (y = 0.56..0.97): Found Words centered evenly between baked header and bottom button
+                // LOWER BAND (y = 0.56..0.955): Found Words centered evenly between baked header and bottom button
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -307,7 +311,7 @@ fun StageObjectiveBoard(
                     } else if (canGoPreviousStage && onPreviousStage != null) {
                         PreviousStageButton(
                             onClick = onPreviousStage,
-                            modifier = Modifier.fillMaxWidth(0.68f)
+                            modifier = Modifier.fillMaxWidth(0.72f)
                         )
                     } else {
                         Spacer(modifier = Modifier.height(6.dp))
@@ -397,44 +401,48 @@ private fun OrnateRegularWordPill(
     word: String,
     modifier: Modifier = Modifier
 ) {
+    val tileResList = remember {
+        listOf(
+            R.drawable.ui_word_tile_01, R.drawable.ui_word_tile_02, R.drawable.ui_word_tile_03, R.drawable.ui_word_tile_04,
+            R.drawable.ui_word_tile_05, R.drawable.ui_word_tile_06, R.drawable.ui_word_tile_07, R.drawable.ui_word_tile_08,
+            R.drawable.ui_word_tile_09, R.drawable.ui_word_tile_10, R.drawable.ui_word_tile_11, R.drawable.ui_word_tile_12,
+            R.drawable.ui_word_tile_13, R.drawable.ui_word_tile_14, R.drawable.ui_word_tile_15, R.drawable.ui_word_tile_16,
+            R.drawable.ui_word_tile_17, R.drawable.ui_word_tile_18, R.drawable.ui_word_tile_19, R.drawable.ui_word_tile_20
+        )
+    }
+    val tileRes = remember(word) {
+        tileResList[kotlin.math.abs(word.hashCode()) % tileResList.size]
+    }
+
     Box(
         modifier = modifier
-            .widthIn(min = 78.dp)
-            .height(31.dp),
+            .widthIn(min = 84.dp)
+            .height(36.dp),
         contentAlignment = Alignment.Center
     ) {
         Image(
-            painter = painterResource(id = R.drawable.ui_pill_cream_word),
+            painter = painterResource(id = tileRes),
             contentDescription = null,
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.matchParentSize()
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(horizontal = 10.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.word_badge_regular),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 8.5.sp
-                ),
-                color = InkWarmMuted,
-                maxLines = 1,
-                softWrap = false
-            )
-            Text(
-                text = word,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp
-                ),
-                color = InkDarkBrown,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        Text(
+            text = word,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.Black,
+                fontSize = 13.5.sp,
+                shadow = androidx.compose.ui.graphics.Shadow(
+                    color = Color.Black.copy(alpha = 0.55f),
+                    offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
+                    blurRadius = 3f
+                )
+            ),
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 16.dp)
+        )
     }
 }
 
@@ -480,6 +488,27 @@ private fun PreviousStageButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val buttonResList = remember {
+        listOf(
+            R.drawable.ui_back_btn_01, R.drawable.ui_back_btn_02, R.drawable.ui_back_btn_03, R.drawable.ui_back_btn_04,
+            R.drawable.ui_back_btn_05, R.drawable.ui_back_btn_06, R.drawable.ui_back_btn_07, R.drawable.ui_back_btn_08,
+            R.drawable.ui_back_btn_09, R.drawable.ui_back_btn_10, R.drawable.ui_back_btn_11, R.drawable.ui_back_btn_12,
+            R.drawable.ui_back_btn_13, R.drawable.ui_back_btn_14, R.drawable.ui_back_btn_15,
+            // Exclude ui_back_btn_16 ("درگشت") & ui_back_btn_17 ("قیل") typos from generated sheet
+            R.drawable.ui_back_btn_18, R.drawable.ui_back_btn_19, R.drawable.ui_back_btn_20
+        )
+    }
+    var currentResIndex by remember { mutableIntStateOf(kotlin.random.Random.nextInt(buttonResList.size)) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(10_000L) // changes randomly every 10 seconds
+            var next = kotlin.random.Random.nextInt(buttonResList.size)
+            if (next == currentResIndex) next = (next + 1) % buttonResList.size
+            currentResIndex = next
+        }
+    }
+
     Box(
         modifier = modifier
             .testTag("previous_stage_button")
@@ -487,39 +516,14 @@ private fun PreviousStageButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Row(
+        Image(
+            painter = painterResource(id = buttonResList[currentResIndex]),
+            contentDescription = stringResource(R.string.previous_stage_button),
+            contentScale = ContentScale.Fit,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(38.dp)
-                .shadow(3.dp, RoundedCornerShape(12.dp), ambientColor = LapisBorderDark)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Brush.verticalGradient(listOf(TurquoiseMid, TurquoiseDeep)))
-                .border(
-                    width = 1.4.dp,
-                    color = GoldHighlight.copy(alpha = 0.85f),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                contentDescription = null,
-                tint = GoldHighlight,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = stringResource(R.string.previous_stage_button),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 12.sp
-                ),
-                color = Color.White,
-                maxLines = 1
-            )
-        }
+                .height(44.dp)
+        )
     }
 }
 

@@ -66,13 +66,13 @@ class StageCompletionManager(
         }
 
         // Calculate safe reward:
-        // - REGULAR = 1 coin
-        // - BONUS = 3 coins
+        // - REGULAR = length table (3-4->1, 5-6->3, 7->4, 8+->5)
+        // - BONUS = regular length reward * 2
         // - Stage completion (final SPECIAL word) = tiered 10 / 15 / 20... coins
         val reward = if (isSpecial) {
             if (completesStageNow) rewardPolicy.calculateStageCompletionReward(stage.stageNumber) else 0L
         } else {
-            rewardPolicy.calculateWordReward(stage.stageNumber, stageWord.wordRole)
+            rewardPolicy.calculateWordReward(stage.stageNumber, stageWord.wordRole, cleanWord.length)
         }
 
         // Update word discovery status

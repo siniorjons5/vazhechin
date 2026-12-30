@@ -112,10 +112,8 @@ private const val IDLE_NUDGE_DURATION_SEC = 0.85f    // Smooth cubic ease durati
 private const val IDLE_NUDGE_ANGLE_RAD = 0.38f       // Small ~22-degree nudge
 private const val FLING_THRESHOLD_RAD = 9.0f         // Unused; tiles stay permanently docked in wheel
 private const val MAX_SPIN_SPEED_RAD = 28.0f         // Maximum spinner speed
-private const val MAX_HOLD_SPIN_SPEED_RAD = 24.0f    // Soothing max speed during center press-and-hold
-private const val HOLD_SPIN_START_DELAY_SEC = 0.08f  // Immediate gentle response when holding center
-private const val CENTER_TAP_SPIN_SPEED_RAD = 12.0f  // Smooth launch speed on quick center tap
-private const val CENTER_TAP_BOOST_RAD = 5.5f        // Extra boost per repeated center tap
+private const val MAX_HOLD_SPIN_SPEED_RAD = 24.0f    // Soothing max speed during center long-press
+private const val HOLD_SPIN_START_DELAY_SEC = 0.42f  // True long-press required before spinner starts
 private const val SPIN_FRICTION_PER_SEC = 0.62f      // Realistic low-friction fidget-spinner coast decay
 private const val SCATTER_DAMPING_PER_SEC = 4.0f     // Unused; kept for constant compatibility
 private const val REGRAB_SPIN_SPEED_RAD = 2.2f       // Below this speed, wheel is nearly at rest
@@ -162,7 +160,6 @@ fun PersianLetterWheel(
     var nudgeStartAngleRad by remember { mutableFloatStateOf(0f) }
     var nudgeDirection by remember { mutableFloatStateOf(1f) }
     var centerTapDirection by remember { mutableFloatStateOf(1f) }
-    var lastCenterTapMs by remember { mutableStateOf(0L) }
 
     // Synchronize physics state list whenever the stage's letter pool or selected skin changes
     LaunchedEffect(letterIdsKey, wheelSkin.id) {
@@ -413,15 +410,11 @@ fun PersianLetterWheel(
                                     val holdSec = centerHoldElapsedSec
                                     isCenterHoldAccelerating = false
                                     isHoldingWheel = false
-                                    if (holdSec < 0.35f && totalMoveDist <= touchSlop) {
-                                        // Single tap on center hub submits the selected word instantly!
+                                    if (holdSec < HOLD_SPIN_START_DELAY_SEC && totalMoveDist <= touchSlop) {
+                                        // Single tap on center hub submits the selected word ONLY — never spins the wheel!
                                         if (latestEnabled) {
                                             latestOnCenterDoubleTap()
-                                        } else {
-                                            angularVelocity = 0f
                                         }
-                                    } else {
-                                        // Long press / drag on center already spun the wheel during hold
                                     }
                                 } else if (isSpinDragging) {
                                     val idleMs = change.uptimeMillis - lastMoveTimeMs

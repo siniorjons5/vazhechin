@@ -117,4 +117,26 @@ class HudVisualUpgradeUiTest {
         composeRule.onNodeWithTag("hint_button").assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasContentDescription("راهنما (۵ باقی‌مانده)")).assertExists()
     }
+
+    @Test
+    fun razLoadingScreenRendersRingBarPercentAndTip() {
+        composeRule.setContent {
+            WordchinTheme(darkTheme = false) {
+                com.example.wordchin.presentation.ui.components.RazLoadingScreen(
+                    stageNumber = 24L,
+                    progressPercent = 70,
+                    statusMessage = "در حال آماده‌سازی حروف و کلمات...",
+                    previewLetters = listOf('ب', 'ا', 'ز', 'ی', 'ک', 'ل', 'م', 'ت')
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("raz_loading_screen").assertExists()
+        composeRule.onNodeWithTag("loading_ring_image").assertExists()
+        composeRule.onNodeWithTag("loading_bar_image").assertExists()
+        composeRule.onNodeWithTag("loading_percent_sprite").assertExists()
+        composeRule.onNodeWithTag("loading_tip_text").assertExists()
+        composeRule.onNodeWithText("مرحله ۲۴").assertExists()
+        composeRule.onNodeWithText("در حال آماده‌سازی حروف و کلمات...").assertExists()
+    }
 }

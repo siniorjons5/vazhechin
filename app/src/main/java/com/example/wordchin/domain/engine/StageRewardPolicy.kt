@@ -16,21 +16,19 @@ import com.example.wordchin.domain.model.WordRole
  */
 interface StageRewardPolicy {
     fun calculateBaseReward(stageNumber: Long): Long
-    fun calculateWordReward(stageNumber: Long, role: WordRole): Long
+    fun calculateWordReward(stageNumber: Long, role: WordRole, wordLength: Int = 3): Long
     fun calculateSpecialWordReward(stageNumber: Long): Long
     fun calculateStageCompletionReward(stageNumber: Long): Long
 }
 
 class StandardStageRewardPolicy(
-    private val regularWordReward: Long = 1L,
-    private val bonusWordReward: Long = 3L,
     private val baseStageCompletionReward: Long = 10L,
     private val stageTierStepReward: Long = 5L
 ) : StageRewardPolicy {
 
     override fun calculateBaseReward(stageNumber: Long): Long {
         require(stageNumber >= 1L) { "Stage number must be positive and at least 1" }
-        return regularWordReward
+        return calculateRegularRewardForLength(3)
     }
 
     override fun calculateStageCompletionReward(stageNumber: Long): Long {
@@ -43,12 +41,22 @@ class StandardStageRewardPolicy(
         return calculateStageCompletionReward(stageNumber)
     }
 
-    override fun calculateWordReward(stageNumber: Long, role: WordRole): Long {
+    override fun calculateWordReward(stageNumber: Long, role: WordRole, wordLength: Int): Long {
         require(stageNumber >= 1L) { "Stage number must be positive and at least 1" }
+        val baseForLength = calculateRegularRewardForLength(wordLength)
         return when (role) {
-            WordRole.REGULAR -> regularWordReward
-            WordRole.BONUS -> bonusWordReward
+            WordRole.REGULAR -> baseForLength
+            WordRole.BONUS -> baseForLength * 2L
             WordRole.SPECIAL -> calculateStageCompletionReward(stageNumber)
+        }
+    }
+
+    companion object {
+        fun calculateRegularRewardForLength(wordLength: Int): Long = when {
+            wordLength <= 4 -> 1L
+            wordLength <= 6 -> 3L
+            wordLength == 7 -> 4L
+            else -> 5L
         }
     }
 }
