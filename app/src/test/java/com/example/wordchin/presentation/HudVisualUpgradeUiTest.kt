@@ -75,4 +75,46 @@ class HudVisualUpgradeUiTest {
         composeRule.onNodeWithTag("selected_word_display").assertExists()
         composeRule.onNode(androidx.compose.ui.test.hasContentDescription("بهار")).assertExists()
     }
+
+    @Test
+    fun coinJarWidgetRendersWithTagAndContentDescription() {
+        composeRule.setContent {
+            WordchinTheme(darkTheme = false) {
+                com.example.wordchin.presentation.ui.components.CoinJarWidget(
+                    coinBurstToken = 0L,
+                    lastCoinsEarned = 0L
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("coin_jar_widget").assertExists()
+        composeRule.onNode(androidx.compose.ui.test.hasContentDescription("کوزه سکه‌های طلا")).assertExists()
+    }
+
+    @Test
+    fun coinPillRendersZeroInPersianDigits() {
+        composeRule.setContent {
+            WordchinTheme(darkTheme = false) {
+                OrnateCoinPill(coins = 0L)
+            }
+        }
+
+        composeRule.onNodeWithText("۰").assertExists()
+    }
+
+    @Test
+    fun hintSpriteButtonShowsPersianDigitContentDescription() {
+        composeRule.setContent {
+            WordchinTheme(darkTheme = false) {
+                com.example.wordchin.presentation.ui.OrnateHintSpriteButton(
+                    hintsRemaining = 5,
+                    enabled = true,
+                    onClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("hint_button").assertExists()
+        composeRule.onNode(androidx.compose.ui.test.hasContentDescription("راهنما (۵ باقی‌مانده)")).assertExists()
+    }
 }

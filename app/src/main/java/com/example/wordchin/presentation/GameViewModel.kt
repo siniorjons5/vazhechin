@@ -278,16 +278,45 @@ class GameViewModel(
             is GameUiEvent.SelectedLetterTapped -> {
                 if (_uiState.value.isTimeUp) return
                 letterEngine.removeSelectedLetter(event.letterId)
-                syncLetterState()
+                syncLetterState(clearSwapSelection = true)
+            }
+            is GameUiEvent.SelectedSlotTapped -> {
+                val s = _uiState.value
+                if (s.isTimeUp) return
+                val slots = letterEngine.getSelectedSlots()
+                if (event.index !in slots.indices) return
+                val currentSwap = s.swappingSlotIndex
+                when {
+                    currentSwap == null -> {
+                        _uiState.update { it.copy(swappingSlotIndex = event.index) }
+                    }
+                    currentSwap == event.index -> {
+                        _uiState.update { it.copy(swappingSlotIndex = null) }
+                    }
+                    else -> {
+                        letterEngine.swapSelectedSlots(currentSwap, event.index)
+                        syncLetterState(clearSwapSelection = true)
+                    }
+                }
+            }
+            is GameUiEvent.SelectedSlotLongPressed -> {
+                val s = _uiState.value
+                if (s.isTimeUp) return
+                val cleared = letterEngine.clearSelectedSlot(event.index)
+                if (cleared) {
+                    syncLetterState(clearSwapSelection = true)
+                } else if (letterEngine.hasEmptySlot()) {
+                    setTimedFeedback(FeedbackBanner.Info("اول جای خالی قبلی را پر کنید."))
+                }
             }
             is GameUiEvent.BackspaceTapped -> {
                 if (_uiState.value.isTimeUp) return
                 letterEngine.removeLastSelectedLetter()
-                syncLetterState()
+                syncLetterState(clearSwapSelection = true)
             }
             is GameUiEvent.ClearTapped -> {
                 letterEngine.clearSelection()
-                syncLetterState()
+                syncLetterState(clearSwapSelection = true)
             }
             is GameUiEvent.SubmitTapped -> {
                 submitCurrentWord()
@@ -2253,7 +2282,8 @@ class GameViewModel(
         return count
     }
 
-    private fun syncLetterState() {
+    private fun syncLetterState(clearSwapSelection: Boolean = false) {
+        val slots = letterEngine.getSelectedSlots()
         val selected = letterEngine.getSelectedLetters()
         val word = letterEngine.getSelectedWord()
         val available = letterEngine.getAvailableLetters().map { letter ->
@@ -2266,13 +2296,20 @@ class GameViewModel(
         }
 
         _uiState.update {
+            val nextSwapIndex = if (clearSwapSelection) {
+                null
+            } else {
+                it.swappingSlotIndex?.takeIf { idx -> idx in slots.indices }
+            }
             it.copy(
                 availableLetters = available,
                 selectedLetters = selected,
+                selectedSlots = slots,
+                swappingSlotIndex = nextSwapIndex,
                 selectedWord = word,
                 canSubmit = countVisibleLength(word) >= GameUiState.MIN_WORD_LENGTH,
-                canClear = selected.isNotEmpty(),
-                canBackspace = selected.isNotEmpty()
+                canClear = selected.isNotEmpty() || slots.isNotEmpty(),
+                canBackspace = selected.isNotEmpty() || slots.isNotEmpty()
             )
         }
     }

@@ -133,8 +133,8 @@ fun StageObjectiveBoard(
             val upperZoneTop = boardHeight * 0.205f
             val upperZoneHeight = boardHeight * 0.195f
             val barHeight = (upperZoneHeight * 0.84f).coerceIn(34.dp, 40.dp)
-            val lowerZoneTop = boardHeight * 0.565f
-            val lowerZoneBottom = boardHeight * 0.025f
+            val lowerZoneTop = boardHeight * 0.56f
+            val lowerZoneBottom = boardHeight * 0.03f
 
             Box(
                 modifier = Modifier
@@ -225,7 +225,7 @@ fun StageObjectiveBoard(
                     }
                 }
 
-                // LOWER BAND (y = 0.565..0.975): Single-row Found Words + Hints & Bottom Stage Button
+                // LOWER BAND (y = 0.56..0.97): Found Words centered evenly between baked header and bottom button
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -235,13 +235,12 @@ fun StageObjectiveBoard(
                             start = 14.dp,
                             end = 14.dp
                         ),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(38.dp)
+                            .weight(1f)
                             .testTag("found_words_row"),
                         contentAlignment = Alignment.Center
                     ) {

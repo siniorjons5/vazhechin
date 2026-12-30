@@ -136,6 +136,7 @@ import com.example.ui.theme.WalnutLight
 import com.example.ui.theme.WalnutMid
 import com.example.ui.theme.WordchinTheme
 import com.example.wordchin.data.dictionary.AssetPersianDictionaryLoader
+import com.example.wordchin.domain.model.LetterItem
 import com.example.wordchin.domain.model.WordBankType
 import com.example.wordchin.presentation.AppScreen
 import com.example.wordchin.presentation.FeedbackBanner
@@ -143,6 +144,7 @@ import com.example.wordchin.presentation.GameMode
 import com.example.wordchin.presentation.GameUiEvent
 import com.example.wordchin.presentation.GameUiState
 import com.example.wordchin.presentation.GameViewModel
+import com.example.wordchin.presentation.ui.components.CoinJarWidget
 import com.example.wordchin.presentation.ui.components.OrnateCircleSpriteButton
 import com.example.wordchin.presentation.ui.components.PersianLetterDrawable
 import com.example.wordchin.presentation.ui.components.OrnateCoinPill
@@ -505,6 +507,8 @@ fun WordchinGameScreen(
                                     ) {
                                         OrnateWordInputBar(
                                             selectedWord = uiState.selectedWord,
+                                            selectedSlots = uiState.selectedSlots,
+                                            swappingSlotIndex = uiState.swappingSlotIndex,
                                             showPlaceholderHint = isFirstStage,
                                             canSubmit = uiState.canSubmit && !uiState.isTimeUp,
                                             canClearOrBackspace = uiState.canBackspace && !uiState.isTimeUp,
@@ -516,7 +520,9 @@ fun WordchinGameScreen(
                                             onCheckOffsetChange = { checkBtnOffset = it },
                                             onSubmit = { viewModel.onEvent(GameUiEvent.SubmitTapped) },
                                             onBackspace = { viewModel.onEvent(GameUiEvent.BackspaceTapped) },
-                                            onClearAll = { viewModel.onEvent(GameUiEvent.ClearTapped) }
+                                            onClearAll = { viewModel.onEvent(GameUiEvent.ClearTapped) },
+                                            onSlotTap = { idx -> viewModel.onEvent(GameUiEvent.SelectedSlotTapped(idx)) },
+                                            onSlotLongPress = { idx -> viewModel.onEvent(GameUiEvent.SelectedSlotLongPressed(idx)) }
                                         )
                                     }
 
@@ -545,11 +551,14 @@ fun WordchinGameScreen(
                                                 onLetterClick = { letterId ->
                                                     viewModel.onEvent(GameUiEvent.LetterTapped(letterId))
                                                 },
+                                                onCenterDoubleTap = {
+                                                    viewModel.onEvent(GameUiEvent.SubmitTapped)
+                                                },
                                                 modifier = Modifier.fillMaxSize()
                                             )
                                         }
 
-                                        // Right side in RTL (start) -> Hint Button (1..5 green bulb icons)
+                                        // Right side in RTL (start) -> Hint Button (1..5 Persian-digit medallions + bulbs)
                                         DraggableLayoutItem(
                                             label = "hint",
                                             offsetPx = hintOffset,
@@ -588,11 +597,12 @@ fun WordchinGameScreen(
                                         }
                                     }
 
-                                    // Alerts positioned BELOW the wheel & auto-hidden after 2 seconds
+                                    // Alerts positioned safely above the bottom navigation bar & clear of the clay jar
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .heightIn(min = 42.dp),
+                                            .padding(horizontal = 42.dp)
+                                            .heightIn(min = 44.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         androidx.compose.animation.AnimatedVisibility(
@@ -610,8 +620,8 @@ fun WordchinGameScreen(
                                     }
                                 }
 
-                                // Lower breathing room so the background shows beneath the wheel too
-                                Spacer(modifier = Modifier.height(centeredBottomGap))
+                                // Lower breathing room so the background & clay jar show clearly above nav bar
+                                Spacer(modifier = Modifier.height(centeredBottomGap.coerceAtLeast(18.dp)))
 
                                 // 5. Soft Non-Intrusive 20-20-20 Eye-Rest Reminder below the wheel
                                 AnimatedVisibility(
@@ -623,6 +633,24 @@ fun WordchinGameScreen(
                                         isNightMode = isNightMode,
                                         onDismiss = { viewModel.onEvent(GameUiEvent.DismissEyeRestReminder) }
                                     )
+                                }
+                            }
+
+                            // Physical Bottom-Left Persian Clay Coin Jar (16-frame tumbling coin animation)
+                            if (!isLayoutEditMode) {
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(start = 8.dp, bottom = 6.dp)
+                                            .zIndex(18f),
+                                        contentAlignment = Alignment.BottomStart
+                                    ) {
+                                        CoinJarWidget(
+                                            coinBurstToken = uiState.coinBurstToken,
+                                            lastCoinsEarned = uiState.lastCoinsEarned
+                                        )
+                                    }
                                 }
                             }
 
@@ -976,6 +1004,8 @@ internal fun OrnateWordInputBar(
     showPlaceholderHint: Boolean,
     canSubmit: Boolean,
     canClearOrBackspace: Boolean,
+    selectedSlots: List<LetterItem?> = emptyList(),
+    swappingSlotIndex: Int? = null,
     errorPulseToken: Long = 0L,
     isLayoutEditMode: Boolean = false,
     eraseOffsetPx: Offset = Offset.Zero,
@@ -984,34 +1014,33 @@ internal fun OrnateWordInputBar(
     onCheckOffsetChange: (Offset) -> Unit = {},
     onSubmit: () -> Unit,
     onBackspace: () -> Unit,
-    onClearAll: () -> Unit
+    onClearAll: () -> Unit,
+    onSlotTap: (Int) -> Unit = {},
+    onSlotLongPress: (Int) -> Unit = {}
 ) {
-    val confirmDesc = stringResource(R.string.confirm_button)
-    val backspaceDesc = stringResource(R.string.backspace_button)
-
-    var isErrorFlash by remember { mutableStateOf(false) }
     var lastHandledToken by remember { mutableLongStateOf(errorPulseToken) }
     val shakeOffsetX = remember { Animatable(0f) }
 
     LaunchedEffect(errorPulseToken) {
         if (errorPulseToken > lastHandledToken) {
             lastHandledToken = errorPulseToken
-            isErrorFlash = true
-            // Crisp horizontal tactile shake while check button glows red
             listOf(-10f, 10f, -7f, 7f, -4f, 0f).forEach { target ->
                 shakeOffsetX.animateTo(target, animationSpec = tween(durationMillis = 48))
             }
-            delay(420L)
-            isErrorFlash = false
         } else {
             lastHandledToken = errorPulseToken
         }
     }
 
-    val checkSprite = if (isErrorFlash) R.drawable.ui_btn_check_red else R.drawable.ui_btn_check_teal
-    val backSprite = if (isErrorFlash) R.drawable.ui_btn_back_red else R.drawable.ui_btn_back_gold
+    val effectiveSlots: List<LetterItem?> = remember(selectedSlots, selectedWord) {
+        if (selectedSlots.isNotEmpty()) {
+            selectedSlots
+        } else {
+            selectedWord.mapIndexed { idx, c -> LetterItem(id = "fallback_$idx", char = c) }
+        }
+    }
 
-    // Seamless full ornate parchment bar at its natural 1000x160 (~6.25:1) proportions
+    // Seamless full ornate parchment bar (buttons removed; center double-tap submits, tiles tap-to-swap / long-press to leave 1 empty slot)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = Modifier
@@ -1028,15 +1057,14 @@ internal fun OrnateWordInputBar(
                 modifier = Modifier.fillMaxSize()
             )
 
-            // Assembled word strictly centered between the erase icon and confirm medallion
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 84.dp, end = 78.dp),
+                        .padding(horizontal = 46.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (selectedWord.isEmpty()) {
+                    if (effectiveSlots.isEmpty()) {
                         if (showPlaceholderHint) {
                             Text(
                                 text = stringResource(R.string.tap_letters_hint),
@@ -1057,17 +1085,15 @@ internal fun OrnateWordInputBar(
                             )
                         }
                     } else {
+                        val slotCount = effectiveSlots.size
                         val tileSize = when {
-                            selectedWord.length >= 8 -> 26.dp
-                            selectedWord.length >= 7 -> 28.dp
-                            selectedWord.length >= 6 -> 31.dp
-                            selectedWord.length >= 5 -> 34.dp
-                            else -> 38.dp
+                            slotCount >= 8 -> 27.dp
+                            slotCount >= 7 -> 30.dp
+                            slotCount >= 6 -> 33.dp
+                            slotCount >= 5 -> 36.dp
+                            else -> 40.dp
                         }
-                        val tileSpacing = when {
-                            selectedWord.length >= 7 -> 3.dp
-                            else -> 4.dp
-                        }
+                        val tileSpacing = if (slotCount >= 7) 3.dp else 5.dp
 
                         Row(
                             modifier = Modifier
@@ -1076,38 +1102,84 @@ internal fun OrnateWordInputBar(
                             horizontalArrangement = Arrangement.spacedBy(tileSpacing),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            selectedWord.forEachIndexed { _, char ->
-                                val tileRes = PersianLetterDrawable.squareDrawableFor(char)
-                                Box(
-                                    modifier = Modifier
-                                        .size(tileSize)
-                                        .shadow(3.dp, RoundedCornerShape(7.dp))
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .clickable { onBackspace() },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (tileRes != null) {
-                                        Image(
-                                            painter = painterResource(id = tileRes),
-                                            contentDescription = char.toString(),
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(GoldBright, RoundedCornerShape(7.dp))
-                                                .border(1.5.dp, GoldRich, RoundedCornerShape(7.dp)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = char.toString(),
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontWeight = FontWeight.Black
-                                                ),
-                                                color = InkDarkBrown
+                            effectiveSlots.forEachIndexed { idx, slotItem ->
+                                val isSwapSelected = swappingSlotIndex == idx
+                                if (slotItem == null) {
+                                    // Single empty slot placeholder (filled first by next wheel tap)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(tileSize)
+                                            .testTag("empty_slot_$idx")
+                                            .clip(RoundedCornerShape(7.dp))
+                                            .background(ParchmentInner.copy(alpha = 0.55f))
+                                            .border(
+                                                width = if (isSwapSelected) 2.5.dp else 1.8.dp,
+                                                color = if (isSwapSelected) TurquoiseMid else GoldRich.copy(alpha = 0.85f),
+                                                shape = RoundedCornerShape(7.dp)
                                             )
+                                            .clickable { onSlotTap(idx) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "؟",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 15.sp
+                                            ),
+                                            color = GoldShadow.copy(alpha = 0.72f)
+                                        )
+                                    }
+                                } else {
+                                    val tileRes = PersianLetterDrawable.squareDrawableFor(slotItem.char)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(tileSize)
+                                            .testTag("selected_slot_$idx")
+                                            .graphicsLayer {
+                                                if (isSwapSelected) {
+                                                    scaleX = 1.12f
+                                                    scaleY = 1.12f
+                                                    translationY = (-3).dp.toPx()
+                                                }
+                                            }
+                                            .shadow(if (isSwapSelected) 6.dp else 3.dp, RoundedCornerShape(7.dp))
+                                            .clip(RoundedCornerShape(7.dp))
+                                            .then(
+                                                if (isSwapSelected) {
+                                                    Modifier.border(2.2.dp, TurquoiseLight, RoundedCornerShape(7.dp))
+                                                } else {
+                                                    Modifier
+                                                }
+                                            )
+                                            .combinedClickable(
+                                                onClick = { onSlotTap(idx) },
+                                                onLongClick = { onSlotLongPress(idx) }
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (tileRes != null) {
+                                            Image(
+                                                painter = painterResource(id = tileRes),
+                                                contentDescription = slotItem.char.toString(),
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.fillMaxSize()
+                                            )
+                                        } else {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .background(GoldBright, RoundedCornerShape(7.dp))
+                                                    .border(1.5.dp, GoldRich, RoundedCornerShape(7.dp)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = slotItem.char.toString(),
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        fontWeight = FontWeight.Black
+                                                    ),
+                                                    color = InkDarkBrown
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -1116,7 +1188,6 @@ internal fun OrnateWordInputBar(
                     }
                 }
             }
-
         }
     }
 }
@@ -1232,7 +1303,7 @@ private fun OrnateStopwatchBadge(
 }
 
 @Composable
-private fun OrnateHintSpriteButton(
+internal fun OrnateHintSpriteButton(
     hintsRemaining: Int,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -1310,11 +1381,25 @@ private fun OrnateHintSpriteButton(
         }
     }
 
+    val burstScale = remember { Animatable(0.75f) }
+    val burstAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(tapBurstToken) {
+        if (tapBurstToken > 0L) {
+            burstScale.snapTo(0.72f)
+            burstAlpha.snapTo(1f)
+            burstScale.animateTo(1.38f, animationSpec = tween(durationMillis = 360))
+            burstAlpha.animateTo(0f, animationSpec = tween(durationMillis = 160))
+            tapBurstToken = 0L
+        }
+    }
+
     val visualAlpha = when {
         hintsRemaining <= 0 -> 0.92f
         enabled -> 1f
         else -> 0.65f
     }
+    val persianCount = PersianDigits.format(hintsRemaining.coerceAtLeast(0))
 
     Box(
         modifier = modifier
@@ -1338,12 +1423,11 @@ private fun OrnateHintSpriteButton(
                     indication = ripple(bounded = true, color = GoldHighlight)
                 )
                 .semantics {
-                    contentDescription = "راهنما ($hintsRemaining باقی‌مانده)"
+                    contentDescription = "راهنما ($persianCount باقی‌مانده)"
                 },
             contentAlignment = Alignment.Center
         ) {
             if (hintsRemaining <= 0) {
-                // Red badge fallback for 0 hints
                 Image(
                     painter = painterResource(id = R.drawable.ui_hint_btn_red),
                     contentDescription = stringResource(R.string.hint_button_description),
@@ -1351,7 +1435,7 @@ private fun OrnateHintSpriteButton(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // 1. Base Medallion (Green/Blue/Cyan/Yellow/Red base with number at bottom)
+                // 1. Base Persian-digit Medallion (۵ ۴ ۳ ۲ ۱)
                 Image(
                     painter = painterResource(id = medallionRes),
                     contentDescription = null,
@@ -1359,17 +1443,18 @@ private fun OrnateHintSpriteButton(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // 2. Layered Glowing Bulb in the top open dome area
+                // 2. Layered Glowing Bulb seated in the open dome above the Persian digit
                 val currentBulbRes = if (showAltBulb) altBulbRes else restBulbRes
+                val bulbSize = if (showAltBulb) 34.dp else 29.dp
                 if (currentBulbRes != 0) {
                     Image(
                         painter = painterResource(id = currentBulbRes),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(bulbSize)
                             .align(Alignment.TopCenter)
-                            .offset(y = 6.dp)
+                            .offset(y = if (showAltBulb) 4.dp else 6.5.dp)
                             .graphicsLayer(
                                 scaleX = bulbScale,
                                 scaleY = bulbScale,
@@ -1380,28 +1465,21 @@ private fun OrnateHintSpriteButton(
             }
         }
 
-        // 3. Radiant Tap Burst overlay (unclipped expansion when clicked)
-        androidx.compose.animation.AnimatedVisibility(
-            visible = tapBurstToken > 0L,
-            enter = fadeIn(animationSpec = tween(80)),
-            exit = fadeOut(animationSpec = tween(350)),
-            modifier = Modifier.align(Alignment.Center)
-        ) {
-            // Auto reset burst after 400ms
-            LaunchedEffect(tapBurstToken) {
-                kotlinx.coroutines.delay(400)
-                tapBurstToken = 0L
-            }
-
+        // 3. Unclipped radiant golden tap-burst bulb above the medallion rim
+        if (burstAlpha.value > 0.01f) {
             Image(
                 painter = painterResource(id = R.drawable.ui_hint_bulb_burst),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(58.dp)
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-6).dp)
+                    .zIndex(5f)
                     .graphicsLayer(
-                        scaleX = 1.3f,
-                        scaleY = 1.3f
+                        scaleX = burstScale.value,
+                        scaleY = burstScale.value,
+                        alpha = burstAlpha.value
                     )
             )
         }

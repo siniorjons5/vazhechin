@@ -136,12 +136,14 @@ private const val REGRAB_SPIN_SPEED_RAD = 2.2f       // Below this speed, wheel 
 fun PersianLetterWheel(
     letters: List<UiLetter>,
     onLetterClick: (String) -> Unit,
+    onCenterDoubleTap: () -> Unit = {},
     enabled: Boolean = true,
     isNightMode: Boolean = false,
     wheelSkinId: Int = WheelSkinRegistry.DEFAULT_SKIN_ID,
     modifier: Modifier = Modifier
 ) {
     val latestOnLetterClick by rememberUpdatedState(onLetterClick)
+    val latestOnCenterDoubleTap by rememberUpdatedState(onCenterDoubleTap)
     val latestEnabled by rememberUpdatedState(enabled)
     val wheelSkin = remember(wheelSkinId) { WheelSkinRegistry.optionFor(wheelSkinId) }
     val letterIdsKey = remember(letters) { letters.map { it.id } }
@@ -160,6 +162,7 @@ fun PersianLetterWheel(
     var nudgeStartAngleRad by remember { mutableFloatStateOf(0f) }
     var nudgeDirection by remember { mutableFloatStateOf(1f) }
     var centerTapDirection by remember { mutableFloatStateOf(1f) }
+    var lastCenterTapMs by remember { mutableStateOf(0L) }
 
     // Synchronize physics state list whenever the stage's letter pool or selected skin changes
     LaunchedEffect(letterIdsKey, wheelSkin.id) {
@@ -411,22 +414,30 @@ fun PersianLetterWheel(
                                     isCenterHoldAccelerating = false
                                     isHoldingWheel = false
                                     if (holdSec < 0.25f && totalMoveDist <= touchSlop) {
-                                        // Quick tap on center gives a gentle soothing push/boost
-                                        val spinDir = when {
-                                            abs(preDownVelocity) > 0.6f -> sign(preDownVelocity)
-                                            else -> {
-                                                val dir = centerTapDirection
-                                                centerTapDirection = -dir
-                                                dir
-                                            }
-                                        }
-                                        val nextSpeed = if (abs(preDownVelocity) > 1.2f) {
-                                            (abs(preDownVelocity) + CENTER_TAP_BOOST_RAD)
-                                                .coerceAtMost(MAX_SPIN_SPEED_RAD)
+                                        val nowMs = change.uptimeMillis
+                                        if (latestEnabled && nowMs - lastCenterTapMs in 40L..340L) {
+                                            // Double-tap on center hub submits the selected word!
+                                            lastCenterTapMs = 0L
+                                            latestOnCenterDoubleTap()
                                         } else {
-                                            CENTER_TAP_SPIN_SPEED_RAD
+                                            lastCenterTapMs = nowMs
+                                            // Single quick tap on center gives a gentle soothing push/boost
+                                            val spinDir = when {
+                                                abs(preDownVelocity) > 0.6f -> sign(preDownVelocity)
+                                                else -> {
+                                                    val dir = centerTapDirection
+                                                    centerTapDirection = -dir
+                                                    dir
+                                                }
+                                            }
+                                            val nextSpeed = if (abs(preDownVelocity) > 1.2f) {
+                                                (abs(preDownVelocity) + CENTER_TAP_BOOST_RAD)
+                                                    .coerceAtMost(MAX_SPIN_SPEED_RAD)
+                                            } else {
+                                                CENTER_TAP_SPIN_SPEED_RAD
+                                            }
+                                            angularVelocity = spinDir * nextSpeed
                                         }
-                                        angularVelocity = spinDir * nextSpeed
                                     }
                                     // Otherwise keep the accelerated velocity so it coasts naturally with inertia!
                                 } else if (isSpinDragging) {

@@ -52,6 +52,8 @@ sealed interface FeedbackBanner {
 data class GameUiState(
     val availableLetters: List<UiLetter> = emptyList(),
     val selectedLetters: List<LetterItem> = emptyList(),
+    val selectedSlots: List<LetterItem?> = emptyList(),
+    val swappingSlotIndex: Int? = null,
     val selectedWord: String = "",
     val totalScore: Long = 0L,
     val foundWords: List<FoundWord> = emptyList(),
@@ -185,6 +187,8 @@ data class GameUiState(
 sealed interface GameUiEvent {
     data class LetterTapped(val letterId: String) : GameUiEvent
     data class SelectedLetterTapped(val letterId: String) : GameUiEvent
+    data class SelectedSlotTapped(val index: Int) : GameUiEvent
+    data class SelectedSlotLongPressed(val index: Int) : GameUiEvent
     data object BackspaceTapped : GameUiEvent
     data object ClearTapped : GameUiEvent
     data object SubmitTapped : GameUiEvent

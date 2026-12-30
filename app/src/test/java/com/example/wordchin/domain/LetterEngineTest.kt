@@ -133,4 +133,53 @@ class LetterEngineTest {
         engine.selectLetter("alef_1")
         assertEquals("با", engine.getSelectedWord())
     }
+
+    @Test
+    fun testClearSelectedSlotAllowsOnlyOneEmptySlot() {
+        engine.selectLetter("alef_1")
+        engine.selectLetter("beh_1")
+        engine.selectLetter("cheh_1")
+
+        assertTrue(engine.clearSelectedSlot(1))
+        assertTrue(engine.hasEmptySlot())
+        assertEquals(listOf(letterA1, null, letterC), engine.getSelectedSlots())
+        assertEquals("اچ", engine.getSelectedWord())
+
+        // Clearing a second slot while one is empty must fail
+        assertFalse(engine.clearSelectedSlot(0))
+        assertFalse(engine.clearSelectedSlot(2))
+        assertEquals(listOf(letterA1, null, letterC), engine.getSelectedSlots())
+    }
+
+    @Test
+    fun testSelectLetterFillsEmptySlotBeforeAppending() {
+        engine.selectLetter("alef_1")
+        engine.selectLetter("beh_1")
+        engine.selectLetter("cheh_1")
+
+        assertTrue(engine.clearSelectedSlot(1))
+        assertTrue(engine.selectLetter("alef_2"))
+        assertFalse(engine.hasEmptySlot())
+        assertEquals(listOf(letterA1, letterA2, letterC), engine.getSelectedSlots())
+        assertEquals("ااچ", engine.getSelectedWord())
+
+        // Next selection appends to the end once no empty slot remains
+        assertTrue(engine.selectLetter("beh_1"))
+        assertEquals(listOf(letterA1, letterA2, letterC, letterB), engine.getSelectedSlots())
+        assertEquals("ااچب", engine.getSelectedWord())
+    }
+
+    @Test
+    fun testSwapSelectedSlotsExchangesPositions() {
+        engine.selectLetter("alef_1")
+        engine.selectLetter("beh_1")
+        engine.selectLetter("cheh_1")
+
+        assertTrue(engine.swapSelectedSlots(0, 2))
+        assertEquals(listOf(letterC, letterB, letterA1), engine.getSelectedSlots())
+        assertEquals("چبا", engine.getSelectedWord())
+
+        assertFalse(engine.swapSelectedSlots(1, 1))
+        assertFalse(engine.swapSelectedSlots(-1, 0))
+    }
 }

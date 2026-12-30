@@ -154,14 +154,15 @@ fun OrnateCoinPill(
 
     val formattedCoins = PersianDigits.format(coins, useGrouping = true)
     val coinFontSize = when {
-        formattedCoins.length >= 9 -> 12.5.sp
-        formattedCoins.length >= 7 -> 14.sp
-        else -> 15.sp
+        formattedCoins.length >= 9 -> 12.sp
+        formattedCoins.length >= 7 -> 13.5.sp
+        formattedCoins.length >= 5 -> 15.sp
+        else -> 17.sp
     }
 
     val baseModifier = modifier
         .height(44.dp)
-        .widthIn(min = 128.dp, max = 166.dp)
+        .widthIn(min = 104.dp, max = 148.dp)
         .graphicsLayer {
             scaleX = pillScale
             scaleY = pillScale
@@ -178,11 +179,11 @@ fun OrnateCoinPill(
         modifier = baseModifier,
         contentAlignment = Alignment.CenterEnd
     ) {
-        // User-supplied carved walnut pill body with ornate gold rim (ui_coin_pill_bg) — wide enough for 6+ digits (e.g. ۹۹۹،۹۹۹)
+        // Carved walnut pill body with ornate gold rim (ui_coin_pill_bg) — compact matching user sketch while fitting 6+ digits (e.g. ۹۹۹،۹۹۹)
         Box(
             modifier = Modifier
                 .height(35.dp)
-                .widthIn(min = 124.dp, max = 168.dp),
+                .widthIn(min = 100.dp, max = 148.dp),
             contentAlignment = Alignment.Center
         ) {
             Image(
@@ -194,7 +195,7 @@ fun OrnateCoinPill(
             Text(
                 text = formattedCoins,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Black,
                     fontSize = coinFontSize
                 ),
                 color = if (isBursting && p in 0.32f..0.72f) GoldHighlight else Color.White,
