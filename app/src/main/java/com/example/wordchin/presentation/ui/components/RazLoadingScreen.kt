@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,6 +71,12 @@ private val RAZ_LOADING_TIPS = listOf(
 )
 
 private val RAZ_DEFAULT_LETTERS = listOf('ب', 'ا', 'ز', 'ی', 'ک', 'ل', 'م', 'ت')
+
+// Equal 45-degree angular positions around the eslimi circle, keeping top ("مرحله ...")
+// and bottom ("۱۰۰٪") vertical axes unobstructed.
+private val RAZ_TILE_ANGLES_DEG = floatArrayOf(
+    -67.5f, -22.5f, 22.5f, 67.5f, 112.5f, 157.5f, 202.5f, 247.5f
+)
 
 private val RING_FRAMES = intArrayOf(
     R.drawable.ui_load_ring_01,
@@ -121,14 +129,42 @@ private fun wobbleFramesForPersianChar(ch: Char): IntArray? = when (ch) {
     else -> null
 }
 
+// Normalized coordinates strictly relative to the 9:16 bg_loading_raz artwork (1080x1920)
+private object RazTemplateMetrics {
+    const val ASPECT_RATIO = 9f / 16f // 1080 / 1920
+
+    // Exact center of the blue eslimi ring surrounding the book & key (540, 940 in 1080x1920)
+    const val ESLIMI_CENTER_X_FRAC = 0.5000f
+    const val ESLIMI_CENTER_Y_FRAC = 0.4896f
+
+    // Ring sprite sized so its gold arc sits cleanly on the blue eslimi band outside book & key
+    const val RING_SIZE_W_FRAC = 0.905f
+
+    // Percentage sprite centered horizontally in the empty space below the book inside the ring
+    const val PCT_CENTER_Y_FRAC = 0.5960f
+    const val PCT_WIDTH_W_FRAC = 0.162f
+    const val PCT_ASPECT = 114f / 180f
+
+    // 8 wooden letter tiles evenly spaced around the exact same eslimi center
+    const val TILE_ORBIT_RADIUS_W_FRAC = 0.360f
+    const val TILE_SIZE_W_FRAC = 0.100f
+
+    // Stage title, horizontal progress bar, status label, and tip plaque
+    const val STAGE_TITLE_CENTER_Y_FRAC = 0.270f
+    const val STAGE_TITLE_FONT_W_FRAC = 0.056f
+    const val BAR_WIDTH_W_FRAC = 0.638f
+    const val BAR_HEIGHT_H_FRAC = 0.029f
+    const val BAR_CENTER_Y_FRAC = 0.7330f
+    const val STATUS_CENTER_Y_FRAC = 0.768f
+    const val TIP_WIDTH_W_FRAC = 0.650f
+    const val TIP_HEIGHT_H_FRAC = 0.072f
+    const val TIP_CENTER_Y_FRAC = 0.862f
+}
+
 /**
- * Pixel-accurate Persian loading screen ("راز کلمات") built strictly from the 3 user-provided assets:
- * - Full-screen 9:16 template background (bg_loading_raz)
- * - 10-frame golden progress ring & synchronized 10-frame horizontal bar
- * - 8 wooden letter tiles looping 3-frame wobble around the golden ring
- * - 10-frame Persian percentage sprites (۱۰٪..۱۰۰٪)
- * - Random Persian tip inside the bottom ornate plaque
- * - Blocks all pointer/touch input during loading
+ * Pixel-accurate Persian loading screen ("راز کلمات") rendered inside a single locked 9:16
+ * coordinate container matching bg_loading_raz (1080x1920) so every layer stays aligned on
+ * all screen ratios without drift.
  */
 @Composable
 fun RazLoadingScreen(
@@ -138,7 +174,7 @@ fun RazLoadingScreen(
     statusMessage: String = "در حال آماده‌سازی حروف و کلمات...",
     previewLetters: List<Char> = emptyList()
 ) {
-    // Track highest progress shown in this screen instance so animation NEVER restarts backwards (even during fade-out)
+    // Track highest progress shown in this screen instance so animation never restarts backwards
     val highestProgress = remember { mutableIntStateOf((progressPercent ?: 10).coerceIn(10, 100)) }
     val autoProgress = remember { Animatable(highestProgress.intValue.toFloat()) }
 
@@ -189,6 +225,7 @@ fun RazLoadingScreen(
             modifier = modifier
                 .fillMaxSize()
                 .background(LapisBorderDark)
+                .clipToBounds()
                 // Ignore all clicks/touches strictly during loading
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
@@ -201,107 +238,114 @@ fun RazLoadingScreen(
         ) {
             val containerW = with(density) { maxWidth.toPx() }
             val containerH = with(density) { maxHeight.toPx() }
-            val templateAspect = 1080f / 1920f
+            val templateAspect = RazTemplateMetrics.ASPECT_RATIO
             val containerAspect = if (containerH > 0f) containerW / containerH else templateAspect
 
-            val cropW = if (containerAspect > templateAspect) containerH * templateAspect else maxOf(containerW, containerH * templateAspect)
-            val cropH = if (containerAspect > templateAspect) containerH else maxOf(containerH, containerW / templateAspect)
-            val cropLeft = (containerW - cropW) / 2f
-            val cropTop = (containerH - cropH) / 2f
+            // Single fixed 9:16 template frame centered on screen:
+            // fills height on all phones/tablets so every element stays locked 1:1 to bg_loading_raz.
+            val templateH = if (containerAspect > templateAspect) {
+                containerH
+            } else {
+                maxOf(containerH, containerW / templateAspect)
+            }
+            val templateW = templateH * templateAspect
+            val templateWDp = with(density) { templateW.toDp() }
+            val templateHDp = with(density) { templateH.toDp() }
 
-            // 1. Static raw 9:16 template background (title, book & key, empty bar & tip frames)
-            Image(
-                painter = painterResource(id = R.drawable.bg_loading_raz),
-                contentDescription = null,
-                contentScale = if (containerAspect > templateAspect) ContentScale.FillHeight else ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .align(Alignment.Center)
-            )
-
-            val centerX = containerW / 2f
-            val centerY = cropTop + cropH * 0.484f
-            val ringSizePx = minOf(containerW * 0.62f, cropH * 0.30f)
+            // Shared vertical offset from container center (0.5) to the eslimi circle center (0.4896)
+            val eslimiOffsetYPx = (RazTemplateMetrics.ESLIMI_CENTER_Y_FRAC - 0.5f) * templateH
+            val ringSizePx = templateW * RazTemplateMetrics.RING_SIZE_W_FRAC
             val ringSizeDp = with(density) { ringSizePx.toDp() }
-            val orbitRadiusPx = ringSizePx * 0.61f
-            val tileSizePx = ringSizePx * 0.195f
+            val orbitRadiusPx = templateW * RazTemplateMetrics.TILE_ORBIT_RADIUS_W_FRAC
+            val tileSizePx = templateW * RazTemplateMetrics.TILE_SIZE_W_FRAC
             val tileSizeDp = with(density) { tileSizePx.toDp() }
 
-            // Optional dynamic stage title right above the golden ring (matching reference mockup)
-            if (stageNumber != null && stageNumber >= 1L) {
-                val stageTitleY = cropTop + cropH * 0.282f
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset { IntOffset(0, (stageTitleY - with(density) { 22.dp.toPx() }).roundToInt()) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Text(
-                            text = "مرحله ${PersianDigits.format(stageNumber)}",
-                            style = TextStyle(
-                                fontSize = with(density) { (cropW * 0.068f).coerceIn(24.sp.toPx(), 34.sp.toPx()).toSp() },
-                                fontWeight = FontWeight.Black,
-                                brush = Brush.verticalGradient(listOf(GoldHighlight, GoldBright, GoldRich, GoldShadow)),
-                                shadow = Shadow(
-                                    color = WalnutDark.copy(alpha = 0.85f),
-                                    offset = Offset(0f, 3f),
-                                    blurRadius = 8f
+            Box(
+                modifier = Modifier
+                    .requiredSize(width = templateWDp, height = templateHDp)
+                    .align(Alignment.Center)
+            ) {
+                // 1. Static 9:16 template background filling this single container exactly 1:1
+                Image(
+                    painter = painterResource(id = R.drawable.bg_loading_raz),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Optional dynamic stage title right above the outer eslimi ring
+                if (stageNumber != null && stageNumber >= 1L) {
+                    val stageOffsetYPx = (RazTemplateMetrics.STAGE_TITLE_CENTER_Y_FRAC - 0.5f) * templateH
+                    val stageFontSp = with(density) {
+                        (templateW * RazTemplateMetrics.STAGE_TITLE_FONT_W_FRAC)
+                            .coerceIn(22.sp.toPx(), 32.sp.toPx())
+                            .toSp()
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.Center)
+                            .offset { IntOffset(0, stageOffsetYPx.roundToInt()) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                            Text(
+                                text = "مرحله ${PersianDigits.format(stageNumber)}",
+                                style = TextStyle(
+                                    fontSize = stageFontSp,
+                                    fontWeight = FontWeight.Black,
+                                    brush = Brush.verticalGradient(
+                                        listOf(GoldHighlight, GoldBright, GoldRich, GoldShadow)
+                                    ),
+                                    shadow = Shadow(
+                                        color = WalnutDark.copy(alpha = 0.85f),
+                                        offset = Offset(0f, 3f),
+                                        blurRadius = 8f
+                                    ),
+                                    textAlign = TextAlign.Center
                                 ),
-                                textAlign = TextAlign.Center
-                            ),
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
-            }
 
-            // 2. Center Golden Ring (10 frames) + Orbiting Wooden Tiles (3-frame wobble) + Persian Percentage
-            // Use a full-size layer so Compose never clamps a wide wrapper to maxWidth and shifts content off-center.
-            Box(modifier = Modifier.fillMaxSize()) {
+                // 2. Center Golden Ring (re-centered sprites) aligned concentrically with the eslimi circle
                 Image(
                     painter = painterResource(id = RING_FRAMES[stepIndex]),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset { IntOffset(0, eslimiOffsetYPx.roundToInt()) }
                         .size(ringSizeDp)
-                        .offset {
-                            IntOffset(
-                                (centerX - ringSizePx / 2f).roundToInt(),
-                                (centerY - ringSizePx / 2f).roundToInt()
-                            )
-                        }
                         .testTag("loading_ring_image")
                 )
 
-                // Persian percentage sprite directly beneath the open book inside the ring
-                val pctWidthPx = ringSizePx * 0.36f
-                val pctHeightPx = ringSizePx * 0.22f
+                // 3. Persian percentage sprite centered horizontally below the book inside the golden ring
+                val pctWidthPx = templateW * RazTemplateMetrics.PCT_WIDTH_W_FRAC
+                val pctHeightPx = pctWidthPx * RazTemplateMetrics.PCT_ASPECT
+                val pctOffsetYPx = (RazTemplateMetrics.PCT_CENTER_Y_FRAC - 0.5f) * templateH
                 Image(
                     painter = painterResource(id = PCT_FRAMES[stepIndex]),
                     contentDescription = "${PersianDigits.format((stepIndex + 1) * 10)}٪",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset { IntOffset(0, pctOffsetYPx.roundToInt()) }
                         .width(with(density) { pctWidthPx.toDp() })
                         .height(with(density) { pctHeightPx.toDp() })
-                        .offset {
-                            IntOffset(
-                                (centerX - pctWidthPx / 2f).roundToInt(),
-                                (centerY + ringSizePx * 0.27f - pctHeightPx / 2f).roundToInt()
-                            )
-                        }
                         .testTag("loading_percent_sprite")
                 )
 
-                // 8 wooden letter tiles arranged symmetrically around the golden ring
-                val tileAnglesDeg = floatArrayOf(-50f, -15f, 18f, 52f, 128f, 162f, 195f, 230f)
+                // 4. 8 wooden letter tiles evenly distributed around the exact same eslimi center
                 val fallbackTileSizePx = tileSizePx * 0.86f
                 val fallbackTileSizeDp = with(density) { fallbackTileSizePx.toDp() }
                 ringLetters.forEachIndexed { idx, ch ->
-                    val rad = tileAnglesDeg[idx] * (PI / 180.0)
+                    val rad = RAZ_TILE_ANGLES_DEG[idx] * (PI / 180.0)
                     val tx = (orbitRadiusPx * cos(rad)).toFloat()
-                    val ty = (orbitRadiusPx * sin(rad)).toFloat()
+                    val ty = eslimiOffsetYPx + (orbitRadiusPx * sin(rad)).toFloat()
                     val frameIdx = (wobbleTick + idx) % 3
                     val spriteSet = wobbleFramesForPersianChar(ch)
 
@@ -311,16 +355,11 @@ fun RazLoadingScreen(
                             contentDescription = null,
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
+                                .align(Alignment.Center)
+                                .offset { IntOffset(tx.roundToInt(), ty.roundToInt()) }
                                 .size(tileSizeDp)
-                                .offset {
-                                    IntOffset(
-                                        (centerX + tx - tileSizePx / 2f).roundToInt(),
-                                        (centerY + ty - tileSizePx / 2f).roundToInt()
-                                    )
-                                }
                         )
                     } else {
-                        // Fallback wooden tile sprite with exact dynamic letter & gentle 3-step wobble tilt
                         val fallbackRes = when (frameIdx) {
                             0 -> R.drawable.ui_transition_tile_light
                             1 -> R.drawable.ui_transition_tile_mid
@@ -333,13 +372,9 @@ fun RazLoadingScreen(
                         }
                         Box(
                             modifier = Modifier
+                                .align(Alignment.Center)
+                                .offset { IntOffset(tx.roundToInt(), ty.roundToInt()) }
                                 .size(fallbackTileSizeDp)
-                                .offset {
-                                    IntOffset(
-                                        (centerX + tx - fallbackTileSizePx / 2f).roundToInt(),
-                                        (centerY + ty - fallbackTileSizePx / 2f).roundToInt()
-                                    )
-                                }
                                 .graphicsLayer { rotationZ = tilt },
                             contentAlignment = Alignment.Center
                         ) {
@@ -353,7 +388,9 @@ fun RazLoadingScreen(
                                 text = ch.toString(),
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Black,
-                                    fontSize = with(density) { (tileSizePx * 0.42f).coerceIn(16.sp.toPx(), 24.sp.toPx()).toSp() }
+                                    fontSize = with(density) {
+                                        (tileSizePx * 0.42f).coerceIn(15.sp.toPx(), 23.sp.toPx()).toSp()
+                                    }
                                 ),
                                 color = InkDarkBrown,
                                 maxLines = 1
@@ -361,84 +398,91 @@ fun RazLoadingScreen(
                         }
                     }
                 }
-            }
 
-            // 3. Synchronized horizontal golden progress bar fitted cleanly inside the ornate bar frame
-            val barWidthPx = cropW * 0.638f
-            val barHeightPx = cropH * 0.029f
-            val barLeftPx = cropLeft + cropW * 0.181f
-            val barTopPx = cropTop + cropH * 0.7185f
+                // 5. Synchronized horizontal golden progress bar centered inside the ornate bar frame
+                val barWidthPx = templateW * RazTemplateMetrics.BAR_WIDTH_W_FRAC
+                val barHeightPx = templateH * RazTemplateMetrics.BAR_HEIGHT_H_FRAC
+                val barOffsetYPx = (RazTemplateMetrics.BAR_CENTER_Y_FRAC - 0.5f) * templateH
 
-            Image(
-                painter = painterResource(id = BAR_FRAMES[stepIndex]),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier
-                    .width(with(density) { barWidthPx.toDp() })
-                    .height(with(density) { barHeightPx.toDp() })
-                    .offset { IntOffset(barLeftPx.roundToInt(), barTopPx.roundToInt()) }
-                    .testTag("loading_bar_image")
-            )
+                Image(
+                    painter = painterResource(id = BAR_FRAMES[stepIndex]),
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .offset { IntOffset(0, barOffsetYPx.roundToInt()) }
+                        .width(with(density) { barWidthPx.toDp() })
+                        .height(with(density) { barHeightPx.toDp() })
+                        .testTag("loading_bar_image")
+                )
 
-            // 4. Status text right beneath the horizontal progress bar (RTL)
-            val statusTopPx = cropTop + cropH * 0.768f
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .offset { IntOffset(0, statusTopPx.roundToInt()) }
-                    .padding(horizontal = 24.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Text(
-                        text = statusMessage,
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            shadow = Shadow(
-                                color = Color.Black.copy(alpha = 0.65f),
-                                offset = Offset(0f, 2f),
-                                blurRadius = 4f
-                            )
-                        ),
-                        color = ParchmentInner,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                // 6. Status text centered directly beneath the horizontal progress bar (RTL)
+                val statusOffsetYPx = (RazTemplateMetrics.STATUS_CENTER_Y_FRAC - 0.5f) * templateH
+                Box(
+                    modifier = Modifier
+                        .width(with(density) { (templateW * 0.72f).toDp() })
+                        .align(Alignment.Center)
+                        .offset { IntOffset(0, statusOffsetYPx.roundToInt()) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = statusMessage,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = with(density) {
+                                    (templateW * 0.032f).coerceIn(12.sp.toPx(), 15.sp.toPx()).toSp()
+                                },
+                                shadow = Shadow(
+                                    color = Color.Black.copy(alpha = 0.65f),
+                                    offset = Offset(0f, 2f),
+                                    blurRadius = 4f
+                                )
+                            ),
+                            color = ParchmentInner,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            }
 
-            // 5. Random Persian Tip inside the bottom ornate plaque (nothing extra below!)
-            val tipWidthPx = cropW * 0.65f
-            val tipHeightPx = cropH * 0.078f
-            val tipLeftPx = cropLeft + (cropW - tipWidthPx) / 2f
-            val tipTopPx = cropTop + cropH * 0.824f
+                // 7. Random Persian tip centered inside the bottom ornate plaque
+                val tipWidthPx = templateW * RazTemplateMetrics.TIP_WIDTH_W_FRAC
+                val tipHeightPx = templateH * RazTemplateMetrics.TIP_HEIGHT_H_FRAC
+                val tipOffsetYPx = (RazTemplateMetrics.TIP_CENTER_Y_FRAC - 0.5f) * templateH
 
-            Box(
-                modifier = Modifier
-                    .width(with(density) { tipWidthPx.toDp() })
-                    .height(with(density) { tipHeightPx.toDp() })
-                    .offset { IntOffset(tipLeftPx.roundToInt(), tipTopPx.roundToInt()) }
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Text(
-                        text = tipText,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.5.sp,
-                            lineHeight = 18.sp
-                        ),
-                        color = ParchmentInner,
-                        textAlign = TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("loading_tip_text")
-                    )
+                Box(
+                    modifier = Modifier
+                        .width(with(density) { tipWidthPx.toDp() })
+                        .height(with(density) { tipHeightPx.toDp() })
+                        .align(Alignment.Center)
+                        .offset { IntOffset(0, tipOffsetYPx.roundToInt()) }
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                        Text(
+                            text = tipText,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = with(density) {
+                                    (templateW * 0.028f).coerceIn(11.sp.toPx(), 13.5.sp.toPx()).toSp()
+                                },
+                                lineHeight = with(density) {
+                                    (templateW * 0.041f).coerceIn(16.sp.toPx(), 20.sp.toPx()).toSp()
+                                }
+                            ),
+                            color = ParchmentInner,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("loading_tip_text")
+                        )
+                    }
                 }
             }
         }
     }
 }
+
