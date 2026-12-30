@@ -84,4 +84,42 @@ object PersianLetterDrawable {
         'ی', 'ي', 'ى' -> R.drawable.ic_tile_jewel_yeh
         else -> null
     }
+
+    @DrawableRes
+    fun squareDrawableFor(char: Char): Int? = when (char) {
+        'آ', 'أ', 'إ' -> R.drawable.ic_tile_square_alef_madda
+        'ا' -> R.drawable.ic_tile_square_alef
+        'ب' -> R.drawable.ic_tile_square_beh
+        'پ' -> R.drawable.ic_tile_square_peh
+        'ت' -> R.drawable.ic_tile_square_teh
+        'ث' -> R.drawable.ic_tile_square_theh
+        'ج' -> R.drawable.ic_tile_square_jeem
+        'چ' -> R.drawable.ic_tile_square_cheh
+        'ح' -> R.drawable.ic_tile_square_hah
+        'خ' -> R.drawable.ic_tile_square_khah
+        'د' -> R.drawable.ic_tile_square_dal
+        'ذ' -> R.drawable.ic_tile_square_zal
+        'ر' -> R.drawable.ic_tile_square_reh
+        'ز' -> R.drawable.ic_tile_square_zeh
+        'ژ' -> R.drawable.ic_tile_square_jeh
+        'س' -> R.drawable.ic_tile_square_seen
+        'ش' -> R.drawable.ic_tile_square_sheen
+        'ص' -> R.drawable.ic_tile_square_sad
+        'ض' -> R.drawable.ic_tile_square_zad
+        'ط' -> R.drawable.ic_tile_square_tah
+        'ظ' -> R.drawable.ic_tile_square_zah
+        'ع' -> R.drawable.ic_tile_square_ain
+        'غ' -> R.drawable.ic_tile_square_ghain
+        'ف' -> R.drawable.ic_tile_square_feh
+        'ق' -> R.drawable.ic_tile_square_qaf
+        'ک', 'ك' -> R.drawable.ic_tile_square_kaf
+        'گ' -> R.drawable.ic_tile_square_gaf
+        'ل' -> R.drawable.ic_tile_square_lam
+        'م' -> R.drawable.ic_tile_square_meem
+        'ن' -> R.drawable.ic_tile_square_noon
+        'و' -> R.drawable.ic_tile_square_vav
+        'ه', 'ة' -> R.drawable.ic_tile_square_heh
+        'ی', 'ي', 'ى' -> R.drawable.ic_tile_square_yeh
+        else -> null
+    }
 }

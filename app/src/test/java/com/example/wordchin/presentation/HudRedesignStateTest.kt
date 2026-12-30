@@ -76,4 +76,17 @@ class HudRedesignStateTest {
         assertEquals(33, classicDrawables.size)
         assertEquals(33, jewelDrawables.size)
     }
+
+    @Test
+    fun allThirtyThreePersianLettersHaveDistinctSquareJeweledTiles() {
+        val persianAlphabet = "آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"
+        assertEquals(33, persianAlphabet.length)
+        val squareDrawables = mutableSetOf<Int>()
+        for (ch in persianAlphabet) {
+            val square = PersianLetterDrawable.squareDrawableFor(ch)
+            assertNotNull("Missing square tile for $ch", square)
+            squareDrawables.add(square!!)
+        }
+        assertEquals(33, squareDrawables.size)
+    }
 }

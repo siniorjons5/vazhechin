@@ -143,6 +143,7 @@ import com.example.wordchin.presentation.GameUiEvent
 import com.example.wordchin.presentation.GameUiState
 import com.example.wordchin.presentation.GameViewModel
 import com.example.wordchin.presentation.ui.components.OrnateCircleSpriteButton
+import com.example.wordchin.presentation.ui.components.PersianLetterDrawable
 import com.example.wordchin.presentation.ui.components.OrnateCoinPill
 import com.example.wordchin.presentation.ui.components.OrnateSoundSettingsDialog
 import com.example.wordchin.presentation.ui.components.OrnateStageCrest
@@ -969,7 +970,7 @@ private fun DuelPlayerPill(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun OrnateWordInputBar(
+internal fun OrnateWordInputBar(
     selectedWord: String,
     showPlaceholderHint: Boolean,
     canSubmit: Boolean,
@@ -1055,18 +1056,62 @@ private fun OrnateWordInputBar(
                             )
                         }
                     } else {
-                        Text(
-                            text = selectedWord,
-                            style = TextStyle(
-                                fontFamily = MaterialTheme.typography.headlineMedium.fontFamily,
-                                fontWeight = FontWeight.Black,
-                                fontSize = if (selectedWord.length > 7) 20.sp else 25.sp,
-                                brush = Brush.verticalGradient(listOf(GoldShadow, WalnutDark, InkDarkBrown))
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("selected_word_display")
-                        )
+                        val tileSize = when {
+                            selectedWord.length >= 8 -> 26.dp
+                            selectedWord.length >= 7 -> 28.dp
+                            selectedWord.length >= 6 -> 31.dp
+                            selectedWord.length >= 5 -> 34.dp
+                            else -> 38.dp
+                        }
+                        val tileSpacing = when {
+                            selectedWord.length >= 7 -> 3.dp
+                            else -> 4.dp
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .testTag("selected_word_display")
+                                .semantics { contentDescription = selectedWord },
+                            horizontalArrangement = Arrangement.spacedBy(tileSpacing),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            selectedWord.forEachIndexed { _, char ->
+                                val tileRes = PersianLetterDrawable.squareDrawableFor(char)
+                                Box(
+                                    modifier = Modifier
+                                        .size(tileSize)
+                                        .shadow(3.dp, RoundedCornerShape(7.dp))
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .clickable { onBackspace() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (tileRes != null) {
+                                        Image(
+                                            painter = painterResource(id = tileRes),
+                                            contentDescription = char.toString(),
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(GoldBright, RoundedCornerShape(7.dp))
+                                                .border(1.5.dp, GoldRich, RoundedCornerShape(7.dp)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = char.toString(),
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.Black
+                                                ),
+                                                color = InkDarkBrown
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

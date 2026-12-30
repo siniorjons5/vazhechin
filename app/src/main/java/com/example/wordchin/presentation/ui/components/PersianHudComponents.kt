@@ -178,32 +178,19 @@ fun OrnateCoinPill(
         modifier = baseModifier,
         contentAlignment = Alignment.CenterEnd
     ) {
-        // Carved walnut pill body with gold rim — wide enough for at least 6 grouped digits (e.g. ۹۹۹،۹۹۹)
+        // User-supplied carved walnut pill body with ornate gold rim (ui_coin_pill_bg) — wide enough for 6+ digits (e.g. ۹۹۹،۹۹۹)
         Box(
             modifier = Modifier
-                .height(34.dp)
-                .widthIn(min = 122.dp, max = 162.dp)
-                .shadow(4.dp, pillShape, ambientColor = WalnutDark)
-                .background(
-                    brush = Brush.verticalGradient(
-                        listOf(WalnutLight, WalnutMid, WalnutDark)
-                    ),
-                    shape = pillShape
-                )
-                .border(
-                    width = 2.dp,
-                    brush = Brush.verticalGradient(
-                        if (isBursting && p in 0.30f..0.78f) {
-                            listOf(Color.White, GoldHighlight, GoldBright)
-                        } else {
-                            listOf(GoldHighlight, GoldRich, GoldShadow)
-                        }
-                    ),
-                    shape = pillShape
-                )
-                .padding(start = 12.dp, end = 42.dp),
+                .height(35.dp)
+                .widthIn(min = 124.dp, max = 168.dp),
             contentAlignment = Alignment.Center
         ) {
+            Image(
+                painter = painterResource(id = R.drawable.ui_coin_pill_bg),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.fillMaxSize()
+            )
             Text(
                 text = formattedCoins,
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -213,7 +200,8 @@ fun OrnateCoinPill(
                 color = if (isBursting && p in 0.32f..0.72f) GoldHighlight else Color.White,
                 maxLines = 1,
                 softWrap = false,
-                overflow = TextOverflow.Clip
+                overflow = TextOverflow.Clip,
+                modifier = Modifier.padding(start = 14.dp, end = 40.dp)
             )
         }
 

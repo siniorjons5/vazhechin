@@ -54,4 +54,25 @@ class HudVisualUpgradeUiTest {
         composeRule.onNodeWithText("رمز نهفته").assertExists()
         composeRule.onNodeWithTag("found_words_row").assertExists()
     }
+
+    @Test
+    fun wordInputBarDisplaysSquareTilesForSelectedLetters() {
+        composeRule.setContent {
+            WordchinTheme(darkTheme = false) {
+                com.example.wordchin.presentation.ui.OrnateWordInputBar(
+                    selectedWord = "بهار",
+                    showPlaceholderHint = true,
+                    canSubmit = true,
+                    canClearOrBackspace = true,
+                    onSubmit = {},
+                    onBackspace = {},
+                    onClearAll = {}
+                )
+            }
+        }
+
+        // selected_word_display container exists and has semantics for "بهار"
+        composeRule.onNodeWithTag("selected_word_display").assertExists()
+        composeRule.onNode(androidx.compose.ui.test.hasContentDescription("بهار")).assertExists()
+    }
 }
