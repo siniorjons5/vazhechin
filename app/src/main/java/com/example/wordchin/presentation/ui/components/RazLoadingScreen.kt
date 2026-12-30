@@ -219,12 +219,13 @@ fun RazLoadingScreen(
                     .align(Alignment.Center)
             )
 
-            val centerX = cropLeft + cropW * 0.500f
+            val centerX = containerW / 2f
             val centerY = cropTop + cropH * 0.484f
-            val ringSizePx = cropW * 0.54f
+            val ringSizePx = minOf(containerW * 0.62f, cropH * 0.30f)
             val ringSizeDp = with(density) { ringSizePx.toDp() }
-            val orbitRadiusPx = ringSizePx * 0.655f
-            val tileSizeDp = with(density) { (ringSizePx * 0.24f).toDp() }
+            val orbitRadiusPx = ringSizePx * 0.61f
+            val tileSizePx = ringSizePx * 0.195f
+            val tileSizeDp = with(density) { tileSizePx.toDp() }
 
             // Optional dynamic stage title right above the golden ring (matching reference mockup)
             if (stageNumber != null && stageNumber >= 1L) {
@@ -257,38 +258,46 @@ fun RazLoadingScreen(
             }
 
             // 2. Center Golden Ring (10 frames) + Orbiting Wooden Tiles (3-frame wobble) + Persian Percentage
-            Box(
-                modifier = Modifier
-                    .size(ringSizeDp * 1.75f)
-                    .offset {
-                        val half = with(density) { (ringSizeDp * 1.75f).toPx() } / 2f
-                        IntOffset((centerX - half).roundToInt(), (centerY - half).roundToInt())
-                    },
-                contentAlignment = Alignment.Center
-            ) {
+            // Use a full-size layer so Compose never clamps a wide wrapper to maxWidth and shifts content off-center.
+            Box(modifier = Modifier.fillMaxSize()) {
                 Image(
                     painter = painterResource(id = RING_FRAMES[stepIndex]),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .size(ringSizeDp)
+                        .offset {
+                            IntOffset(
+                                (centerX - ringSizePx / 2f).roundToInt(),
+                                (centerY - ringSizePx / 2f).roundToInt()
+                            )
+                        }
                         .testTag("loading_ring_image")
                 )
 
                 // Persian percentage sprite directly beneath the open book inside the ring
+                val pctWidthPx = ringSizePx * 0.36f
+                val pctHeightPx = ringSizePx * 0.22f
                 Image(
                     painter = painterResource(id = PCT_FRAMES[stepIndex]),
                     contentDescription = "${PersianDigits.format((stepIndex + 1) * 10)}٪",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .width(ringSizeDp * 0.36f)
-                        .height(ringSizeDp * 0.22f)
-                        .offset(y = ringSizeDp * 0.27f)
+                        .width(with(density) { pctWidthPx.toDp() })
+                        .height(with(density) { pctHeightPx.toDp() })
+                        .offset {
+                            IntOffset(
+                                (centerX - pctWidthPx / 2f).roundToInt(),
+                                (centerY + ringSizePx * 0.27f - pctHeightPx / 2f).roundToInt()
+                            )
+                        }
                         .testTag("loading_percent_sprite")
                 )
 
                 // 8 wooden letter tiles arranged symmetrically around the golden ring
                 val tileAnglesDeg = floatArrayOf(-50f, -15f, 18f, 52f, 128f, 162f, 195f, 230f)
+                val fallbackTileSizePx = tileSizePx * 0.86f
+                val fallbackTileSizeDp = with(density) { fallbackTileSizePx.toDp() }
                 ringLetters.forEachIndexed { idx, ch ->
                     val rad = tileAnglesDeg[idx] * (PI / 180.0)
                     val tx = (orbitRadiusPx * cos(rad)).toFloat()
@@ -303,7 +312,12 @@ fun RazLoadingScreen(
                             contentScale = ContentScale.Fit,
                             modifier = Modifier
                                 .size(tileSizeDp)
-                                .offset { IntOffset(tx.roundToInt(), ty.roundToInt()) }
+                                .offset {
+                                    IntOffset(
+                                        (centerX + tx - tileSizePx / 2f).roundToInt(),
+                                        (centerY + ty - tileSizePx / 2f).roundToInt()
+                                    )
+                                }
                         )
                     } else {
                         // Fallback wooden tile sprite with exact dynamic letter & gentle 3-step wobble tilt
@@ -319,8 +333,13 @@ fun RazLoadingScreen(
                         }
                         Box(
                             modifier = Modifier
-                                .size(tileSizeDp * 0.86f)
-                                .offset { IntOffset(tx.roundToInt(), ty.roundToInt()) }
+                                .size(fallbackTileSizeDp)
+                                .offset {
+                                    IntOffset(
+                                        (centerX + tx - fallbackTileSizePx / 2f).roundToInt(),
+                                        (centerY + ty - fallbackTileSizePx / 2f).roundToInt()
+                                    )
+                                }
                                 .graphicsLayer { rotationZ = tilt },
                             contentAlignment = Alignment.Center
                         ) {
@@ -334,7 +353,7 @@ fun RazLoadingScreen(
                                 text = ch.toString(),
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Black,
-                                    fontSize = with(density) { (tileSizeDp.toPx() * 0.42f).coerceIn(16.sp.toPx(), 24.sp.toPx()).toSp() }
+                                    fontSize = with(density) { (tileSizePx * 0.42f).coerceIn(16.sp.toPx(), 24.sp.toPx()).toSp() }
                                 ),
                                 color = InkDarkBrown,
                                 maxLines = 1
