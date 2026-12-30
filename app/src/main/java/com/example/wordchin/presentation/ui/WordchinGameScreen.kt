@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -69,6 +70,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,6 +84,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -106,7 +109,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.theme.AmberCardMid
@@ -1208,15 +1214,10 @@ private fun OrnateStopwatchBadge(
     wiggleTrigger: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    var systemClockText by remember {
-        val cal = Calendar.getInstance()
-        mutableStateOf(
-            PersianDigits.formatClock(
-                cal.get(Calendar.HOUR_OF_DAY),
-                cal.get(Calendar.MINUTE)
-            )
-        )
-    }
+    val initialCal = remember { Calendar.getInstance() }
+    var hour24 by remember { mutableIntStateOf(initialCal.get(Calendar.HOUR_OF_DAY)) }
+    var minute by remember { mutableIntStateOf(initialCal.get(Calendar.MINUTE)) }
+    var second by remember { mutableIntStateOf(initialCal.get(Calendar.SECOND)) }
 
     val wiggleAngle = remember { Animatable(0f) }
 
@@ -1232,13 +1233,19 @@ private fun OrnateStopwatchBadge(
     LaunchedEffect(Unit) {
         while (true) {
             val cal = Calendar.getInstance()
-            systemClockText = PersianDigits.formatClock(
-                cal.get(Calendar.HOUR_OF_DAY),
-                cal.get(Calendar.MINUTE)
-            )
-            val delayMs = ((60 - cal.get(Calendar.SECOND)).coerceAtLeast(1)) * 1000L
+            hour24 = cal.get(Calendar.HOUR_OF_DAY)
+            minute = cal.get(Calendar.MINUTE)
+            second = cal.get(Calendar.SECOND)
+            val delayMs = (1000L - cal.get(Calendar.MILLISECOND)).coerceIn(50L, 1000L)
             delay(delayMs)
         }
+    }
+
+    val systemClockText = remember(hour24, minute) {
+        PersianDigits.formatClock(hour24, minute)
+    }
+    val secondsText = remember(second) {
+        PersianDigits.format(second).padStart(2, '۰')
     }
 
     Column(
@@ -1249,6 +1256,9 @@ private fun OrnateStopwatchBadge(
         Box(
             modifier = Modifier
                 .size(width = 68.dp, height = 88.dp)
+                .semantics {
+                    contentDescription = "$systemClockText:$secondsText"
+                }
                 .testTag("system_clock_badge"),
             contentAlignment = Alignment.Center
         ) {
@@ -1258,26 +1268,87 @@ private fun OrnateStopwatchBadge(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier.fillMaxSize()
             )
+            // Live analog watch hands aligned to the cream dial inside ui_stopwatch_ornate
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(size.width * 0.502f, size.height * 0.596f)
+                val dialRadius = size.height * 0.275f
+
+                fun handEnd(angleDeg: Float, length: Float): Offset {
+                    val rad = (angleDeg - 90f) * (PI / 180.0)
+                    return Offset(
+                        x = center.x + (length * cos(rad)).toFloat(),
+                        y = center.y + (length * sin(rad)).toFloat()
+                    )
+                }
+
+                val hourAngle = ((hour24 % 12) + minute / 60f) * 30f
+                val minuteAngle = (minute + second / 60f) * 6f
+                val secondAngle = second * 6f
+
+                // Hour hand
+                drawLine(
+                    color = InkDarkBrown.copy(alpha = 0.85f),
+                    start = center,
+                    end = handEnd(hourAngle, dialRadius * 0.48f),
+                    strokeWidth = 2.4.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                // Minute hand
+                drawLine(
+                    color = InkDarkBrown.copy(alpha = 0.90f),
+                    start = center,
+                    end = handEnd(minuteAngle, dialRadius * 0.72f),
+                    strokeWidth = 1.8.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                // Ticking crimson second hand with short counterweight tail
+                drawLine(
+                    color = CrimsonDeep,
+                    start = handEnd(secondAngle + 180f, dialRadius * 0.20f),
+                    end = handEnd(secondAngle, dialRadius * 0.84f),
+                    strokeWidth = 1.15.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+                // Center brass pivot pin
+                drawCircle(
+                    color = GoldRich,
+                    radius = 2.7.dp.toPx(),
+                    center = center
+                )
+                drawCircle(
+                    color = InkDarkBrown,
+                    radius = 1.0.dp.toPx(),
+                    center = center
+                )
+            }
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 18.dp)
+                modifier = Modifier
+                    .offset(y = 19.dp)
+                    .background(
+                        color = ParchmentInner.copy(alpha = 0.78f),
+                        shape = RoundedCornerShape(6.dp)
+                    )
+                    .padding(horizontal = 3.dp, vertical = 1.dp)
             ) {
                 Text(
                     text = systemClockText,
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontWeight = FontWeight.Black,
-                        fontSize = 12.sp
+                        fontSize = 10.sp,
+                        lineHeight = 11.sp
                     ),
                     color = InkDarkBrown,
                     maxLines = 1
                 )
                 Text(
-                    text = stringResource(R.string.timer_label_elapsed),
+                    text = secondsText,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 8.5.sp,
+                        lineHeight = 9.sp
                     ),
-                    color = InkWarmMuted,
+                    color = CrimsonDeep,
                     maxLines = 1
                 )
             }
