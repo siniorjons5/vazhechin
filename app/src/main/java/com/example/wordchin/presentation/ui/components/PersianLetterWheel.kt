@@ -413,33 +413,16 @@ fun PersianLetterWheel(
                                     val holdSec = centerHoldElapsedSec
                                     isCenterHoldAccelerating = false
                                     isHoldingWheel = false
-                                    if (holdSec < 0.25f && totalMoveDist <= touchSlop) {
-                                        val nowMs = change.uptimeMillis
-                                        if (latestEnabled && nowMs - lastCenterTapMs in 40L..340L) {
-                                            // Double-tap on center hub submits the selected word!
-                                            lastCenterTapMs = 0L
+                                    if (holdSec < 0.35f && totalMoveDist <= touchSlop) {
+                                        // Single tap on center hub submits the selected word instantly!
+                                        if (latestEnabled) {
                                             latestOnCenterDoubleTap()
                                         } else {
-                                            lastCenterTapMs = nowMs
-                                            // Single quick tap on center gives a gentle soothing push/boost
-                                            val spinDir = when {
-                                                abs(preDownVelocity) > 0.6f -> sign(preDownVelocity)
-                                                else -> {
-                                                    val dir = centerTapDirection
-                                                    centerTapDirection = -dir
-                                                    dir
-                                                }
-                                            }
-                                            val nextSpeed = if (abs(preDownVelocity) > 1.2f) {
-                                                (abs(preDownVelocity) + CENTER_TAP_BOOST_RAD)
-                                                    .coerceAtMost(MAX_SPIN_SPEED_RAD)
-                                            } else {
-                                                CENTER_TAP_SPIN_SPEED_RAD
-                                            }
-                                            angularVelocity = spinDir * nextSpeed
+                                            angularVelocity = 0f
                                         }
+                                    } else {
+                                        // Long press / drag on center already spun the wheel during hold
                                     }
-                                    // Otherwise keep the accelerated velocity so it coasts naturally with inertia!
                                 } else if (isSpinDragging) {
                                     val idleMs = change.uptimeMillis - lastMoveTimeMs
                                     angularVelocity = if (idleMs > 90L) {

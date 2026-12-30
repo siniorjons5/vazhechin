@@ -1334,9 +1334,9 @@ internal fun OrnateHintSpriteButton(
         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
             animation = androidx.compose.animation.core.tween(
                 durationMillis = when (hintsRemaining) {
-                    1 -> 400
-                    2 -> 800
-                    else -> 1400
+                    1 -> 1200
+                    2 -> 2400
+                    else -> 4200
                 },
                 easing = androidx.compose.animation.core.FastOutSlowInEasing
             ),
@@ -1361,8 +1361,8 @@ internal fun OrnateHintSpriteButton(
         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
             animation = androidx.compose.animation.core.tween(
                 durationMillis = when (hintsRemaining) {
-                    1 -> 220
-                    else -> 1200
+                    1 -> 660
+                    else -> 3600
                 },
                 easing = androidx.compose.animation.core.LinearEasing
             ),
@@ -1371,12 +1371,12 @@ internal fun OrnateHintSpriteButton(
         label = "bulb_rot"
     )
 
-    // Periodic flash of alt frame
+    // Periodic flash of alt frame (3x slower)
     LaunchedEffect(hintsRemaining) {
         while (true) {
-            kotlinx.coroutines.delay(kotlin.random.Random.nextLong(2500, 5000))
+            kotlinx.coroutines.delay(kotlin.random.Random.nextLong(7500, 15000))
             showAltBulb = true
-            kotlinx.coroutines.delay(650)
+            kotlinx.coroutines.delay(1950)
             showAltBulb = false
         }
     }
@@ -1388,8 +1388,8 @@ internal fun OrnateHintSpriteButton(
         if (tapBurstToken > 0L) {
             burstScale.snapTo(0.72f)
             burstAlpha.snapTo(1f)
-            burstScale.animateTo(1.38f, animationSpec = tween(durationMillis = 360))
-            burstAlpha.animateTo(0f, animationSpec = tween(durationMillis = 160))
+            burstScale.animateTo(1.38f, animationSpec = tween(durationMillis = 1080))
+            burstAlpha.animateTo(0f, animationSpec = tween(durationMillis = 480))
             tapBurstToken = 0L
         }
     }

@@ -87,18 +87,18 @@ fun CoinJarWidget(
                 else -> 1
             }
             repeat(drops) { dropIdx ->
-                val frameMs = if (drops > 1) 36L else 48L
+                val frameMs = if (drops > 1) 108L else 144L
                 for (i in JAR_ANIMATION_FRAMES.indices) {
                     activeFrameIndex = i
                     // Subtle joyful squash-pop on impact frames 11..12 (0-based)
                     if (i == 11) {
                         impactScale.snapTo(1.07f)
-                        impactScale.animateTo(1f, animationSpec = tween(durationMillis = 160))
+                        impactScale.animateTo(1f, animationSpec = tween(durationMillis = 480))
                     }
                     delay(frameMs)
                 }
                 if (dropIdx == 0 && drops > 1) {
-                    delay(40L)
+                    delay(120L)
                 }
             }
             activeFrameIndex = -1
@@ -111,7 +111,7 @@ fun CoinJarWidget(
     LaunchedEffect(showFloatingAmount, coinBurstToken) {
         if (showFloatingAmount) {
             floatProgress.snapTo(0f)
-            floatProgress.animateTo(1f, animationSpec = tween(durationMillis = 950))
+            floatProgress.animateTo(1f, animationSpec = tween(durationMillis = 2850))
             showFloatingAmount = false
         }
     }

@@ -132,19 +132,28 @@ fun OrnateCoinPill(
     val pillShape = RoundedCornerShape(50)
     val burstProgress = remember { Animatable(1f) }
 
+    val spinFrameRes = when ((System.currentTimeMillis() / 90L) % 6L) {
+        0L -> R.drawable.ui_coin_spin_01
+        1L -> R.drawable.ui_coin_spin_02
+        2L -> R.drawable.ui_coin_spin_03
+        3L -> R.drawable.ui_coin_spin_04
+        4L -> R.drawable.ui_coin_spin_05
+        else -> R.drawable.ui_coin_spin_06
+    }
+
     LaunchedEffect(coinBurstToken) {
         if (coinBurstToken > 0L) {
             burstProgress.snapTo(0f)
             burstProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 820, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 2460, easing = FastOutSlowInEasing)
             )
         }
     }
 
     val p = burstProgress.value
     val isBursting = coinBurstToken > 0L && p < 0.99f
-    // Impact pulse on the pill around p = 0.35..0.68
+    // Impact pulse on the pill around p = 0.30..0.72
     val pillScale = if (isBursting && p in 0.30f..0.72f) {
         val local = (p - 0.30f) / 0.42f
         1f + 0.14f * sin(local * PI).toFloat()
@@ -154,15 +163,15 @@ fun OrnateCoinPill(
 
     val formattedCoins = PersianDigits.format(coins, useGrouping = true)
     val coinFontSize = when {
-        formattedCoins.length >= 9 -> 12.sp
-        formattedCoins.length >= 7 -> 13.5.sp
-        formattedCoins.length >= 5 -> 15.sp
-        else -> 17.sp
+        formattedCoins.length >= 9 -> 11.sp
+        formattedCoins.length >= 7 -> 12.5.sp
+        formattedCoins.length >= 5 -> 14.sp
+        else -> 15.5.sp
     }
 
     val baseModifier = modifier
         .height(44.dp)
-        .widthIn(min = 104.dp, max = 148.dp)
+        .widthIn(min = 68.dp, max = 100.dp)
         .graphicsLayer {
             scaleX = pillScale
             scaleY = pillScale
@@ -179,15 +188,15 @@ fun OrnateCoinPill(
         modifier = baseModifier,
         contentAlignment = Alignment.CenterEnd
     ) {
-        // Carved walnut pill body with ornate gold rim (ui_coin_pill_bg) — compact matching user sketch while fitting 6+ digits (e.g. ۹۹۹،۹۹۹)
+        // Carved walnut pill body with ornate gold rim (ui_coin_pill) — shrunk to 2/3 width
         Box(
             modifier = Modifier
                 .height(35.dp)
-                .widthIn(min = 100.dp, max = 148.dp),
+                .widthIn(min = 64.dp, max = 98.dp),
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.ui_coin_pill_bg),
+                painter = painterResource(id = R.drawable.ui_coin_pill),
                 contentDescription = null,
                 contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize()
@@ -202,17 +211,17 @@ fun OrnateCoinPill(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Clip,
-                modifier = Modifier.padding(start = 14.dp, end = 40.dp)
+                modifier = Modifier.padding(start = 10.dp, end = 32.dp)
             )
         }
 
-        // Extracted sparkling coin sprite anchored cleanly on the edge
+        // Animated spinning coin sprite anchored cleanly on the edge
         Image(
-            painter = painterResource(id = R.drawable.ic_coin),
+            painter = painterResource(id = spinFrameRes),
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = Modifier
-                .size(38.dp)
+                .size(36.dp)
                 .offset(x = 2.dp)
                 .graphicsLayer {
                     if (isBursting && p in 0.32f..0.68f) {
