@@ -97,7 +97,7 @@
     <!-- Wheel Skin Selector -->
     <string name="settings_wheel_skin_section">طرح دایره و چرخ حروف</string>
     <string name="settings_wheel_skin_title">انتخاب طرح چرخ</string>
-    <string name="settings_wheel_skin_subtitle">یکی از ۶ طرح چرخ ۸‌خانه‌ای جواهری را انتخاب کنید</string>
+    <string name="settings_wheel_skin_subtitle">یکی از ۱۱ طرح چرخ ۸‌خانه‌ای را انتخاب کنید</string>
     <string name="wheel_skin_selected_format">انتخاب‌شده: %1$s</string>
 
     <!-- Dual Word Bank Manager -->

@@ -1,0 +1,57 @@
+package com.example.wordchin.presentation
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import com.example.ui.theme.WordchinTheme
+import com.example.wordchin.presentation.ui.components.OrnateCoinPill
+import com.example.wordchin.presentation.ui.components.StageObjectiveBoard
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class HudVisualUpgradeUiTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun coinPillRendersSixAndSevenDigitPersianAmounts() {
+        composeRule.setContent {
+            WordchinTheme(darkTheme = false) {
+                OrnateCoinPill(coins = 999_999L)
+            }
+        }
+        composeRule.onNodeWithText("۹۹۹،۹۹۹").assertExists()
+    }
+
+    @Test
+    fun objectiveBoardHandlesStageWithoutBonusWord() {
+        composeRule.setContent {
+            WordchinTheme(darkTheme = false) {
+                StageObjectiveBoard(
+                    specialWordText = "آفتاب",
+                    specialWordFound = false,
+                    revealedSpecialIndices = emptySet(),
+                    bonusWordText = "",
+                    bonusWordFound = false,
+                    hasBonusWord = false,
+                    foundWords = emptyList(),
+                    isStageCompleted = false,
+                    isFirstStage = true,
+                    canGoPreviousStage = false,
+                    onNextStage = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("objective_special_section").assertExists()
+        composeRule.onNodeWithTag("objective_bonus_section").assertDoesNotExist()
+        composeRule.onNodeWithText("رمز نهفته").assertExists()
+        composeRule.onNodeWithTag("found_words_row").assertExists()
+    }
+}

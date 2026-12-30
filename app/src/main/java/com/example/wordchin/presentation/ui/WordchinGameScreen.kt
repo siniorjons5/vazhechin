@@ -703,7 +703,7 @@ private fun OrnateGameplayHeader(
         GameMode.DUEL -> "دوئل"
     }
 
-    // Explicit LTR layout keeps [Menu, Settings, Sound] on left, Stage Crest centered, Coin Pill on right
+    // Explicit LTR layout keeps [Menu] on left, Stage Crest centered, 6+ digit Coin Pill on right
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(
             modifier = Modifier
@@ -712,195 +712,174 @@ private fun OrnateGameplayHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Left: 3 circular teal-and-gold sprite buttons (Menu | Settings | Sound)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy((-8).dp)
+            // Left: Single circular teal-and-gold Menu button (contains Settings, Sound, Home, Opacity)
+            Box(
+                modifier = Modifier.widthIn(min = 56.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                Box {
-                    OrnateCircleSpriteButton(
-                        drawableRes = R.drawable.ui_btn_menu_teal,
-                        contentDescription = "منو",
-                        onClick = { menuExpanded = true },
-                        visualSize = 36.dp,
-                        tag = "hamburger_menu_button"
+                OrnateCircleSpriteButton(
+                    drawableRes = R.drawable.ui_btn_menu_teal,
+                    contentDescription = "منو",
+                    onClick = { menuExpanded = true },
+                    visualSize = 38.dp,
+                    tag = "hamburger_menu_button"
+                )
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    modifier = Modifier
+                        .width(248.dp)
+                        .background(ParchmentInner)
+                        .border(1.5.dp, GoldRich, RoundedCornerShape(12.dp))
+                ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "تنظیمات",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = InkDarkBrown
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = null,
+                                tint = LapisMid
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenSettings()
+                        },
+                        modifier = Modifier.testTag("menu_item_settings")
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (soundEnabled) "صدا و موسیقی" else "صدا (بی‌صدا)",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = InkDarkBrown
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.VolumeUp,
+                                contentDescription = null,
+                                tint = if (soundEnabled) TurquoiseMid else CrimsonMid
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onOpenSoundSettings()
+                        },
+                        modifier = Modifier.testTag("menu_item_sound")
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "خانه",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = InkDarkBrown
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Home,
+                                contentDescription = null,
+                                tint = WalnutDark
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onGoHome()
+                        },
+                        modifier = Modifier.testTag("menu_item_home")
                     )
 
-                    DropdownMenu(
-                        expanded = menuExpanded,
-                        onDismissRequest = { menuExpanded = false },
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (isLayoutEditMode) "بستن جابه‌جایی آیکون‌ها" else "تنظیم دستی جایگاه آیکون‌ها",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                ),
+                                color = if (isLayoutEditMode) CrimsonDeep else InkDarkBrown
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenWith,
+                                contentDescription = null,
+                                tint = if (isLayoutEditMode) CrimsonDeep else GoldShadow
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleLayoutEditMode()
+                        },
+                        modifier = Modifier.testTag("menu_item_layout_edit")
+                    )
+
+                    HorizontalDivider(
+                        color = GoldRich.copy(alpha = 0.45f),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                    )
+
+                    // Live opacity slider directly inside the menu!
+                    Column(
                         modifier = Modifier
-                            .width(248.dp)
-                            .background(ParchmentInner)
-                            .border(1.5.dp, GoldRich, RoundedCornerShape(12.dp))
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "تنظیمات",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = InkDarkBrown
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Settings,
-                                    contentDescription = null,
-                                    tint = LapisMid
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenSettings()
-                            },
-                            modifier = Modifier.testTag("menu_item_settings")
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = if (soundEnabled) "صدا و موسیقی" else "صدا (بی‌صدا)",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = InkDarkBrown
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.VolumeUp,
-                                    contentDescription = null,
-                                    tint = if (soundEnabled) TurquoiseMid else CrimsonMid
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onOpenSoundSettings()
-                            },
-                            modifier = Modifier.testTag("menu_item_sound")
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "خانه",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = InkDarkBrown
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Home,
-                                    contentDescription = null,
-                                    tint = WalnutDark
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onGoHome()
-                            },
-                            modifier = Modifier.testTag("menu_item_home")
-                        )
-
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = if (isLayoutEditMode) "بستن جابه‌جایی آیکون‌ها" else "تنظیم دستی جایگاه آیکون‌ها",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp
-                                    ),
-                                    color = if (isLayoutEditMode) CrimsonDeep else InkDarkBrown
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.OpenWith,
-                                    contentDescription = null,
-                                    tint = if (isLayoutEditMode) CrimsonDeep else GoldShadow
-                                )
-                            },
-                            onClick = {
-                                menuExpanded = false
-                                onToggleLayoutEditMode()
-                            },
-                            modifier = Modifier.testTag("menu_item_layout_edit")
-                        )
-
-                        HorizontalDivider(
-                            color = GoldRich.copy(alpha = 0.45f),
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                        )
-
-                        // Live opacity slider directly inside the menu!
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Opacity,
-                                        contentDescription = null,
-                                        tint = LapisMid,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Text(
-                                        text = "شفافیت کادر کلمات",
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp
-                                        ),
-                                        color = InkDarkBrown
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Opacity,
+                                    contentDescription = null,
+                                    tint = LapisMid,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Text(
-                                    text = "${PersianDigits.format((foundWordsBoxOpacity * 100).toInt())}٪",
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = FontWeight.ExtraBold
+                                    text = "شفافیت کادر کلمات",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
                                     ),
-                                    color = LapisMid
+                                    color = InkDarkBrown
                                 )
                             }
-                            Slider(
-                                value = foundWordsBoxOpacity,
-                                onValueChange = onFoundWordsOpacityChange,
-                                valueRange = 0.15f..1.0f,
-                                colors = SliderDefaults.colors(
-                                    thumbColor = LapisMid,
-                                    activeTrackColor = GoldRich,
-                                    inactiveTrackColor = WalnutLight.copy(alpha = 0.3f)
+                            Text(
+                                text = "${PersianDigits.format((foundWordsBoxOpacity * 100).toInt())}٪",
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold
                                 ),
-                                modifier = Modifier.testTag("menu_opacity_slider")
+                                color = LapisMid
                             )
                         }
+                        Slider(
+                            value = foundWordsBoxOpacity,
+                            onValueChange = onFoundWordsOpacityChange,
+                            valueRange = 0.15f..1.0f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = LapisMid,
+                                activeTrackColor = GoldRich,
+                                inactiveTrackColor = WalnutLight.copy(alpha = 0.3f)
+                            ),
+                            modifier = Modifier.testTag("menu_opacity_slider")
+                        )
                     }
                 }
-                }
-
-                OrnateCircleSpriteButton(
-                    drawableRes = R.drawable.ui_btn_settings_teal,
-                    contentDescription = stringResource(R.string.settings_button_description),
-                    onClick = onOpenSettings,
-                    visualSize = 36.dp,
-                    tag = "header_settings_button"
-                )
-
-                OrnateCircleSpriteButton(
-                    drawableRes = R.drawable.ui_btn_sound_teal,
-                    contentDescription = stringResource(
-                        if (soundEnabled) R.string.sound_button_on_description else R.string.sound_button_off_description
-                    ),
-                    onClick = onOpenSoundSettings,
-                    visualSize = 36.dp,
-                    isMuted = !soundEnabled,
-                    tag = "header_sound_button"
-                )
+            }
             }
 
             // Center: Ornate Blue & Gold Stage Crest with bottom mode sub-badge (∞)
@@ -912,7 +891,7 @@ private fun OrnateGameplayHeader(
                 subBadgeText = modeSubBadge
             )
 
-            // Right: Live Coin Pill with flying-coin sparkle burst
+            // Right: Live Coin Pill widened for at least 6 digits with flying-coin sparkle burst
             OrnateCoinPill(
                 coins = coins,
                 coinBurstToken = coinBurstToken,

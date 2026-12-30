@@ -161,11 +161,11 @@ fun PersianLetterWheel(
     var nudgeDirection by remember { mutableFloatStateOf(1f) }
     var centerTapDirection by remember { mutableFloatStateOf(1f) }
 
-    // Synchronize physics state list whenever the stage's letter pool changes
-    LaunchedEffect(letterIdsKey) {
+    // Synchronize physics state list whenever the stage's letter pool or selected skin changes
+    LaunchedEffect(letterIdsKey, wheelSkin.id) {
         tileStates.clear()
         letters.take(TOTAL_WHEEL_SLOTS).forEachIndexed { idx, letter ->
-            val angle = ((idx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
+            val angle = (wheelSkin.slotAngleOffsetRad + (idx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
             tileStates.add(WheelTilePhysics(letter.id, angle))
         }
         wheelAngleRad = 0f
@@ -188,11 +188,10 @@ fun PersianLetterWheel(
         // Reserve generous space on each side so the Hint & System Clock icons breathe comfortably away from the wheel
         val availableCenterWidth = (maxWidth - 172.dp).coerceAtLeast(160.dp)
         val wheelSize = min(availableCenterWidth, maxHeight - 8.dp).coerceIn(160.dp, 224.dp)
-        // Measured from the 6 new 8-slot wheel skins:
-        // center of each built-in cream wooden pad = 0.666 * outerR, diameter = 0.171 * wheelSize
-        val builtInPadDiameter = (wheelSize * 0.171f).coerceIn(32.dp, 46.dp)
+        // Use measured per-skin socket geometry so circular letter medallions seat flush inside sockets
+        val builtInPadDiameter = (wheelSize * wheelSkin.padDiameterRatio).coerceIn(34.dp, 52.dp)
         val padSize = builtInPadDiameter.coerceAtLeast(48.dp)
-        val orbitRadius = (wheelSize / 2f) * 0.666f
+        val orbitRadius = (wheelSize / 2f) * wheelSkin.slotOrbitRatio
         val outerPx = with(density) { (wheelSize / 2f).toPx() }
         val orbitPx = with(density) { orbitRadius.toPx() }
         val padPx = with(density) { padSize.toPx() }
@@ -572,11 +571,11 @@ fun PersianLetterWheel(
                 // Fill leftover empty slots (< 8 unique letters) with real precious gemstone sprites
                 if (activeLetters.size < TOTAL_WHEEL_SLOTS) {
                     for (slotIdx in activeLetters.size until TOTAL_WHEEL_SLOTS) {
-                        val slotBaseAngle = ((slotIdx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
+                        val slotBaseAngle = (wheelSkin.slotAngleOffsetRad + (slotIdx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
                         val gemRes = stageGemDrawables[slotIdx % stageGemDrawables.size]
                         WheelGemstoneFiller(
                             gemDrawableRes = gemRes,
-                            gemSizeDp = (builtInPadDiameter * 0.88f).coerceIn(28.dp, 42.dp),
+                            gemSizeDp = (builtInPadDiameter * 0.88f).coerceIn(28.dp, 44.dp),
                             modifier = Modifier
                                 .zIndex(0.5f)
                                 .graphicsLayer {
@@ -590,11 +589,6 @@ fun PersianLetterWheel(
 
                 // Letter pads (sub-pixel GPU translation reads wheelAngleRad in draw/layer phase -> zero spin lag!)
                 activeLetters.forEachIndexed { idx, letter ->
-                    val physics = tileStates.getOrNull(idx)
-                    val isDetached = physics?.isDetached == true
-                    val isBeingDragged = draggingTileId == letter.id
-                    val useBuiltInPad = !isDetached
-
                     WheelLetterPad(
                         letter = letter,
                         padSizeDp = builtInPadDiameter,
@@ -609,7 +603,7 @@ fun PersianLetterWheel(
                             .graphicsLayer {
                                 val currentPhysics = tileStates.getOrNull(idx)
                                 val baseAngle = currentPhysics?.localAngle
-                                    ?: ((idx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
+                                    ?: (wheelSkin.slotAngleOffsetRad + (idx * 2.0 * PI / TOTAL_WHEEL_SLOTS) - PI / 2.0).toFloat()
                                 val angle = wheelAngleRad + baseAngle
                                 translationX = orbitPx * cos(angle)
                                 translationY = orbitPx * sin(angle)
@@ -656,7 +650,14 @@ private fun WheelLetterPad(
         animationSpec = tween(durationMillis = 120),
         label = "pad_scale"
     )
-    val drawableRes = remember(letter.char) { PersianLetterDrawable.drawableFor(letter.char) }
+    val drawableRes = remember(letter.char, letter.isSelected) {
+        if (letter.isSelected) {
+            PersianLetterDrawable.selectedDrawableFor(letter.char)
+                ?: PersianLetterDrawable.drawableFor(letter.char)
+        } else {
+            PersianLetterDrawable.drawableFor(letter.char)
+        }
+    }
 
     Box(
         modifier = modifier
@@ -679,16 +680,16 @@ private fun WheelLetterPad(
             },
         contentAlignment = Alignment.Center
     ) {
-        // Outer turquoise halo when selected OR gold highlight when scattered/dragged
+        // Outer golden/turquoise halo when selected OR dragged
         if (letter.isSelected || isDetached) {
-            val haloColor = if (isDetached) GoldBright else TurquoiseGlow
-            val haloMaxAlpha = if (isNightMode) 0.52f else 0.85f
+            val haloColor = if (isDetached) GoldBright else GoldBright
+            val haloMaxAlpha = if (isNightMode) 0.45f else 0.72f
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
                             haloColor.copy(alpha = haloMaxAlpha),
-                            haloColor.copy(alpha = haloMaxAlpha * 0.42f),
+                            haloColor.copy(alpha = haloMaxAlpha * 0.40f),
                             Color.Transparent
                         )
                     ),
@@ -698,21 +699,10 @@ private fun WheelLetterPad(
         }
 
         if (useBuiltInPad) {
-            // Render upright Persian letter directly inside the wheel's built-in cream wooden pad
+            // Render full circular embossed medallion (classic ivory/gold or glowing jewel when selected)
+            val medallionSize = if (letter.isSelected) padSizeDp * 1.07f else padSizeDp
             Box(
-                modifier = Modifier
-                    .size(padSizeDp - 4.dp)
-                    .then(
-                        if (letter.isSelected) {
-                            Modifier.border(
-                                width = 2.5.dp,
-                                brush = Brush.verticalGradient(listOf(Color.White, TurquoiseGlow, TurquoiseLight)),
-                                shape = CircleShape
-                            )
-                        } else {
-                            Modifier
-                        }
-                    ),
+                modifier = Modifier.size(medallionSize),
                 contentAlignment = Alignment.Center
             ) {
                 if (drawableRes != null) {
@@ -720,7 +710,7 @@ private fun WheelLetterPad(
                         painter = painterResource(id = drawableRes),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size((padSizeDp - 14.dp).coerceAtLeast(30.dp))
+                        modifier = Modifier.fillMaxSize()
                     )
                 } else {
                     Text(

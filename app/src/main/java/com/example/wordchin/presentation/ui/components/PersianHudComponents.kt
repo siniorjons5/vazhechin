@@ -152,9 +152,16 @@ fun OrnateCoinPill(
         1f
     }
 
+    val formattedCoins = PersianDigits.format(coins, useGrouping = true)
+    val coinFontSize = when {
+        formattedCoins.length >= 9 -> 12.5.sp
+        formattedCoins.length >= 7 -> 14.sp
+        else -> 15.sp
+    }
+
     val baseModifier = modifier
         .height(44.dp)
-        .widthIn(min = 96.dp)
+        .widthIn(min = 128.dp, max = 166.dp)
         .graphicsLayer {
             scaleX = pillScale
             scaleY = pillScale
@@ -171,11 +178,11 @@ fun OrnateCoinPill(
         modifier = baseModifier,
         contentAlignment = Alignment.CenterEnd
     ) {
-        // Carved walnut pill body with gold rim
+        // Carved walnut pill body with gold rim — wide enough for at least 6 grouped digits (e.g. ۹۹۹،۹۹۹)
         Box(
             modifier = Modifier
                 .height(34.dp)
-                .widthIn(min = 84.dp)
+                .widthIn(min = 122.dp, max = 162.dp)
                 .shadow(4.dp, pillShape, ambientColor = WalnutDark)
                 .background(
                     brush = Brush.verticalGradient(
@@ -194,19 +201,19 @@ fun OrnateCoinPill(
                     ),
                     shape = pillShape
                 )
-                .padding(start = 12.dp, end = 34.dp),
+                .padding(start = 12.dp, end = 42.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = PersianDigits.format(coins, useGrouping = true),
+                text = formattedCoins,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 15.sp
+                    fontSize = coinFontSize
                 ),
                 color = if (isBursting && p in 0.32f..0.72f) GoldHighlight else Color.White,
                 maxLines = 1,
                 softWrap = false,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Clip
             )
         }
 
@@ -393,7 +400,7 @@ fun OrnateStageCrest(
 ) {
     Box(
         modifier = modifier
-            .widthIn(min = 112.dp, max = 152.dp)
+            .widthIn(min = 104.dp, max = 136.dp)
             .height(62.dp),
         contentAlignment = Alignment.Center
     ) {

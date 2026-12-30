@@ -2,12 +2,17 @@ package com.example.wordchin.presentation
 
 import com.example.wordchin.data.repository.EyeCarePreferencesStore
 import com.example.wordchin.data.repository.EyeCareSettings
+import com.example.wordchin.presentation.ui.components.PersianLetterDrawable
+import com.example.wordchin.presentation.ui.theme.WheelSkinRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Unit tests for global hint limiter defaults/clamping, found-words panel opacity bounds,
- * and UI state helper invariants introduced in the clean-HUD redesign.
+ * wheel skin registry geometry, and dual letter medallion mappings.
  */
 class HudRedesignStateTest {
 
@@ -39,5 +44,36 @@ class HudRedesignStateTest {
     @Test
     fun feedbackAutoDismissIsTwoSeconds() {
         assertEquals(2_000L, GameViewModel.FEEDBACK_AUTO_DISMISS_MS)
+    }
+
+    @Test
+    fun wheelSkinRegistryContainsAllElevenDistinctSkins() {
+        val skins = WheelSkinRegistry.ALL_SKINS
+        assertEquals(11, skins.size)
+        assertEquals((1..11).toList(), skins.map { it.id })
+        assertEquals(11, skins.map { it.drawableRes }.toSet().size)
+        assertEquals(0f, WheelSkinRegistry.optionFor(1).slotAngleOffsetRad, 0.0001f)
+        for (id in 2..11) {
+            assertTrue(WheelSkinRegistry.optionFor(id).slotAngleOffsetRad > 0.3f)
+        }
+    }
+
+    @Test
+    fun allThirtyThreePersianLettersHaveDistinctClassicAndJewelMedallions() {
+        val persianAlphabet = "آابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی"
+        assertEquals(33, persianAlphabet.length)
+        val classicDrawables = mutableSetOf<Int>()
+        val jewelDrawables = mutableSetOf<Int>()
+        for (ch in persianAlphabet) {
+            val classic = PersianLetterDrawable.drawableFor(ch)
+            val jewel = PersianLetterDrawable.selectedDrawableFor(ch)
+            assertNotNull("Missing classic medallion for $ch", classic)
+            assertNotNull("Missing jewel medallion for $ch", jewel)
+            assertNotEquals("Classic and jewel drawables must differ for $ch", classic, jewel)
+            classicDrawables.add(classic!!)
+            jewelDrawables.add(jewel!!)
+        }
+        assertEquals(33, classicDrawables.size)
+        assertEquals(33, jewelDrawables.size)
     }
 }

@@ -2,29 +2,121 @@ package com.example.wordchin.presentation.ui.theme
 
 import androidx.annotation.DrawableRes
 import com.example.R
+import kotlin.math.PI
 
 /**
- * Metadata for selectable 8-slot letter-wheel skins (only the 6 user-provided gem-inlaid wheels).
+ * Metadata and measured slot geometry for selectable 8-slot letter-wheel skins.
  */
 data class WheelSkinOption(
     val id: Int,
     val titlePersian: String,
-    @DrawableRes val drawableRes: Int
+    @DrawableRes val drawableRes: Int,
+    val slotAngleOffsetRad: Float = (PI / 8.0).toFloat(),
+    val slotOrbitRatio: Float = 0.674f,
+    val padDiameterRatio: Float = 0.208f
 )
 
 /**
- * Registry of all 6 eight-slot letter-wheel skins and 20 real precious gemstone filler sprites.
+ * Registry of all 11 eight-slot letter-wheel skins and 20 real precious gemstone filler sprites.
  */
 object WheelSkinRegistry {
     const val DEFAULT_SKIN_ID = 1
 
+    private const val HERO_ORBIT_RATIO = 0.590f
+    private const val HERO_PAD_RATIO = 0.222f
+    private val ARTISAN_OFFSET_RAD = (PI / 8.0).toFloat()
+    private const val ARTISAN_ORBIT_RATIO = 0.674f
+    private const val ARTISAN_PAD_RATIO = 0.208f
+
     val ALL_SKINS: List<WheelSkinOption> = listOf(
-        WheelSkinOption(1, "فیروزه", R.drawable.wheel_skin_01),
-        WheelSkinOption(2, "یاقوت", R.drawable.wheel_skin_02),
-        WheelSkinOption(3, "زمرد", R.drawable.wheel_skin_03),
-        WheelSkinOption(4, "یاقوت کبود", R.drawable.wheel_skin_04),
-        WheelSkinOption(5, "آمیتیست", R.drawable.wheel_skin_05),
-        WheelSkinOption(6, "کهربا", R.drawable.wheel_skin_06)
+        WheelSkinOption(
+            id = 1,
+            titlePersian = "چوب و فیروزه",
+            drawableRes = R.drawable.wheel_skin_01,
+            slotAngleOffsetRad = 0f,
+            slotOrbitRatio = HERO_ORBIT_RATIO,
+            padDiameterRatio = HERO_PAD_RATIO
+        ),
+        WheelSkinOption(
+            id = 2,
+            titlePersian = "چوب منبت‌کاری",
+            drawableRes = R.drawable.wheel_skin_02,
+            slotAngleOffsetRad = ARTISAN_OFFSET_RAD,
+            slotOrbitRatio = ARTISAN_ORBIT_RATIO,
+            padDiameterRatio = ARTISAN_PAD_RATIO
+        ),
+        WheelSkinOption(
+            id = 3,
+            titlePersian = "مس حکاکی شده",
+            drawableRes = R.drawable.wheel_skin_03,
+            slotAngleOffsetRad = ARTISAN_OFFSET_RAD,
+            slotOrbitRatio = ARTISAN_ORBIT_RATIO,
+            padDiameterRatio = ARTISAN_PAD_RATIO
+        ),
+        WheelSkinOption(
+            id = 4,
+            titlePersian = "روی حکاکی شده",
+            drawableRes = R.drawable.wheel_skin_04,
+            slotAngleOffsetRad = ARTISAN_OFFSET_RAD,
+            slotOrbitRatio = ARTISAN_ORBIT_RATIO,
+            padDiameterRatio = ARTISAN_PAD_RATIO
+        ),
+        WheelSkinOption(
+            id = 5,
+            titlePersian = "طرح مینیاتوری",
+            drawableRes = R.drawable.wheel_skin_05,
+            slotAngleOffsetRad = ARTISAN_OFFSET_RAD,
+            slotOrbitRatio = ARTISAN_ORBIT_RATIO,
+            padDiameterRatio = ARTISAN_PAD_RATIO
+        ),
+        WheelSkinOption(
+            id = 6,
+            titlePersian = "فیروزه‌کوبی",
+            drawableRes = R.drawable.wheel_skin_06,
+            slotAngleOffsetRad = ARTISAN_OFFSET_RAD,
+            slotOrbitRatio = ARTISAN_ORBIT_RATIO,
+            padDiameterRatio = ARTISAN_PAD_RATIO
+        ),
+        WheelSkinOption(
+            id = 7,
+            titlePersian = "خاتم‌کاری",
+            drawableRes = R.drawable.wheel_skin_07,
+            slotAngleOffsetRad = ARTISAN_OFFSET_RAD,
+            slotOrbitRatio = ARTISAN_ORBIT_RATIO,
+            padDiameterRatio = ARTISAN_PAD_RATIO
+        ),
+        WheelSkinOption(
+            id = 8,
+            titlePersian = "میناکاری",
+            drawableRes = R.drawable.wheel_skin_08,
+            slotAngleOffsetRad = ARTISAN_OFFSET_RAD,
+            slotOrbitRatio = ARTISAN_ORBIT_RATIO,
+            padDiameterRatio = ARTISAN_PAD_RATIO
+        ),
+        WheelSkinOption(
+            id = 9,
+            titlePersian = "عاج تراشیده شده",
+            drawableRes = R.drawable.wheel_skin_09,
+            slotAngleOffsetRad = ARTISAN_OFFSET_RAD,
+            slotOrbitRatio = ARTISAN_ORBIT_RATIO,
+            padDiameterRatio = ARTISAN_PAD_RATIO
+        ),
+        WheelSkinOption(
+            id = 10,
+            titlePersian = "برنج حکاکی شده",
+            drawableRes = R.drawable.wheel_skin_10,
+            slotAngleOffsetRad = ARTISAN_OFFSET_RAD,
+            slotOrbitRatio = ARTISAN_ORBIT_RATIO,
+            padDiameterRatio = ARTISAN_PAD_RATIO
+        ),
+        WheelSkinOption(
+            id = 11,
+            titlePersian = "سنگ لاجورد",
+            drawableRes = R.drawable.wheel_skin_11,
+            slotAngleOffsetRad = ARTISAN_OFFSET_RAD,
+            slotOrbitRatio = ARTISAN_ORBIT_RATIO,
+            padDiameterRatio = ARTISAN_PAD_RATIO
+        )
     )
 
     val GEMSTONE_DRAWABLES: List<Int> = listOf(
